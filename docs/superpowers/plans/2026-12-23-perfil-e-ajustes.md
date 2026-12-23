@@ -273,3 +273,53 @@ senha mostram o que se digita, e as telas se leem no celular.
   - `screens.mjs` verde;
   - o passeio da rodada anterior (`walk.mjs`) ainda verde.
 - [ ] **Step 5: Commit:** `Screens: cards on the phone, no empty dose axis, a saved notice, a plain list title`.
+
+## Parte C — Marca (pedido durante a execução; ver "Marca no cabeçalho" no spec)
+
+### Task 5: "Celeno" com a especialidade e o nome da médica no cabeçalho
+
+**Files:**
+- Create: `migrations/versions/0002_user_specialty.py`
+- Modify (API):
+  - `app/models/user.py`, `app/domain/accounts/users.py`, `app/domain/clinic/patients.py`;
+  - `app/domain/reception.py`, `app/schemas/user.py`;
+  - `tests/test_profile.py`.
+- Modify (front):
+  - `src/format.js`, `src/format.check.js`;
+  - `src/components/AppShell.vue`, `src/pages/ProfilePage.vue`.
+
+**Interfaces:**
+- Produces:
+  - `users.specialty`: `String(120)`, nula.
+  - `ProfileInput.specialty`: `str | None = None`, até 120 caracteres. Aparado, e o vazio vira `None`.
+  - O corpo do `GET`/`PUT /users/me` ganha `specialty`. Para o paciente, também
+    `doctor: { name, specialty }`, a médica dele.
+  - `PatientEntity.doctor -> dict`: `{'name', 'specialty'}` da médica.
+  - `format.js`: `brandLine(me) -> string`, dando "Especialidade · Nome", só o nome, ou `''` sem `me`.
+
+- [ ] **Step 1: Escrever os testes que falham.**
+  - Em `test_profile.py`:
+    - `test_the_doctor_sets_her_specialty`: `specialty=' Medicina de Família '` dá 200, com
+      `specialty == 'Medicina de Família'`; o `GET` também devolve;
+    - `test_an_empty_specialty_is_none`: `specialty=''` dá `specialty is None`;
+    - `test_the_patient_sees_their_doctors_line`: o `GET /users/me` do paciente traz
+      `doctor == {'name': 'Dra. Check', 'specialty': 'Medicina de Família'}`, depois de a médica configurar;
+    - `test_the_patient_cannot_set_a_specialty`: 403 `not-allowed`.
+  - Em `format.check.js`:
+    - `brandLine({ role: 'doctor', name: 'Dra. Fabíola', specialty: 'Medicina de Família' })` é
+      `'Medicina de Família · Dra. Fabíola'`;
+    - sem especialidade, `'Dra. Fabíola'`;
+    - `brandLine({ role: 'patient', doctor: { name: 'Dra. Fabíola', specialty: 'Medicina de Família' } })` é
+      `'Medicina de Família · Dra. Fabíola'`;
+    - `brandLine(null)` é `''`.
+- [ ] **Step 2: Ver falhar.** Na API, `pytest -q tests/test_profile.py`; no front, `npm run check`.
+- [ ] **Step 3: Implementar.**
+  - A migração 0002: `add_column` e `drop_column`.
+  - O cabeçalho: "Celeno" em cima, a linha embaixo, menor, cortada com reticências a 360 px.
+  - O perfil: o campo "Especialidade", só para a médica, com o placeholder "Medicina de Família".
+- [ ] **Step 4: Verificar.**
+  - API: a suíte inteira, `alembic upgrade head` no banco local e a migração de ida e volta no de teste.
+  - Front: `check`, `lint` e `build`.
+  - `brand.mjs` no scratchpad: a médica configura e vê a linha; o paciente vê a da médica; a 360 px não rola para o
+    lado.
+- [ ] **Step 5: Commits:** `Brand: the doctor's specialty and name under Celeno in the header`, nos dois repositórios.

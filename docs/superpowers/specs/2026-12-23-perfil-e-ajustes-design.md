@@ -85,6 +85,26 @@ e as telas se leem no celular.
   - o aviso "Salvo." usa o toast do SweetAlert, que já está no projeto;
   - os breakpoints vêm só de `_variables.scss`, como pede o CLAUDE.md do app.
 
+## Marca no cabeçalho (pedido durante a execução)
+
+O usuário mandou como o front e a marca vão ser:
+
+```
+Celeno
+Medicina de Família · Dra. Fabíola
+```
+
+"O bullet ali é o perfil do médico que configura": a segunda linha sai do perfil da médica.
+
+- A médica ganha no perfil o campo **Especialidade**, opcional, até 120 caracteres.
+- A linha é "Especialidade · Nome". Sem especialidade, fica só o nome.
+- O paciente vê a linha da médica dele. Ele não tem especialidade, e mandar uma dá `403 not-allowed`.
+- O `GET /users/me` ganha `specialty`. Para o paciente, também `doctor: { name, specialty }`.
+- A linha fica no cabeçalho de todas as páginas logadas.
+
+Decisão minha: a especialidade é configurável, não fixa em "Medicina de Família". A frase fala do perfil, e outra
+médica pode usar o sistema depois.
+
 ## Fica com quem constrói
 
 - O desenho do menu e do perfil, dentro do design system.
