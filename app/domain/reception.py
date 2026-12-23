@@ -24,6 +24,10 @@ class Factories:
     def patient(self):
         return services.ClinicService.get_a_patient_factory()
 
+    @property
+    def pen(self):
+        return services.ClinicService.get_a_pen_factory()
+
 
 class User:
     """Whoever is using the system: the authenticated user (`me`), the visitor with no session yet, or the system
@@ -126,6 +130,33 @@ class User:
     async def delete_patient(self, session: AsyncSession, patient_id: int, confirmed: bool) -> None:
         patient = await self._patient_to_write(session, patient_id)
         await patient.delete_with_everything(session, confirmed)
+        await session.commit()
+
+    # The doctor's catalog of pens.
+
+    async def list_pens(self, session: AsyncSession) -> list[dict[str, Any]]:
+        self._check_doctor()
+        return [pen.to_dict() for pen in await self.factories.pen.create_all(session)]
+
+    async def register_pen(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        self._check_doctor()
+        pen = await self.factories.pen.create(session, data)
+        await pen.save(session)
+        await session.commit()
+        return pen.to_dict()
+
+    async def edit_pen(self, session: AsyncSession, pen_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        self._check_doctor()
+        pen = await self.factories.pen.create_with_id(session, pen_id)
+        pen.replace(data)
+        await pen.save(session)
+        await session.commit()
+        return pen.to_dict()
+
+    async def delete_pen(self, session: AsyncSession, pen_id: int) -> None:
+        self._check_doctor()
+        pen = await self.factories.pen.create_with_id(session, pen_id)
+        await pen.delete(session)
         await session.commit()
 
     async def _patient_to_write(self, session: AsyncSession, patient_id: int) -> Any:

@@ -35,6 +35,10 @@ class ClinicService(Service):
     def get_a_patient_factory(cls):
         return cls.domain.patients.PatientEntity
 
+    @classmethod
+    def get_a_pen_factory(cls):
+        return cls.domain.pens.PenEntity
+
 
 class AuthService(Service):
     _domain = 'app.infrastructure.auth'

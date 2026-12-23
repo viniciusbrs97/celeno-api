@@ -53,6 +53,23 @@ class PatientNotFound(BusinessError):
     error_code = 'patient-not-found'
 
 
+class PenNotFound(BusinessError):
+    status = 404
+    error_code = 'pen-not-found'
+
+
+class PenBrandTaken(BusinessError):
+    status = 409
+    error_code = 'pen-brand-taken'
+
+
+class PenDoseNotFound(BusinessError):
+    """A dose the pen does not come in."""
+
+    status = 422
+    error_code = 'pen-dose-not-found'
+
+
 class DeletionNeedsConfirmation(BusinessError):
     """Deleting a patient takes all their data along: it happens only once confirmed."""
 
