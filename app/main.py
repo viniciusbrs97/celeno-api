@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import exceptions
-from app.api import auth, customers, errors, locations, units, users
+from app.api import auth, errors, users
 from app.core import config, database
 from app.domain import reception
 
@@ -26,5 +26,5 @@ app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_cred
                    allow_methods=['*'], allow_headers=['*'])
 app.add_exception_handler(exceptions.BusinessError, errors.business_error_handler)
 app.add_exception_handler(RequestValidationError, errors.validation_error_handler)
-for module in (auth, customers, locations, units, users):
+for module in (auth, users):
     app.include_router(module.router)

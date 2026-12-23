@@ -20,22 +20,6 @@ class Factories:
     def user(self):
         return services.AccountsService.get_a_user_factory()
 
-    @property
-    def customer(self):
-        return services.RegistryService.get_a_customer_factory()
-
-    @property
-    def unit(self):
-        return services.RegistryService.get_a_unit_factory()
-
-    @property
-    def country(self):
-        return services.WorldwideService.get_a_country_factory()
-
-    @property
-    def state(self):
-        return services.WorldwideService.get_a_state_factory()
-
 
 class User:
     """Whoever is using the system: the authenticated user (`me`), the visitor with no session yet, or the system
@@ -93,68 +77,3 @@ class User:
 
     def get_profile(self) -> dict[str, Any]:
         return dict(self.__user_dict or {})
-
-    # The customers and their units.
-
-    async def list_customers(self, session: AsyncSession) -> list[dict[str, Any]]:
-        return [customer.to_dict() for customer in await self.factories.customer.create_all(session)]
-
-    async def get_customer(self, session: AsyncSession, customer_id: int) -> dict[str, Any]:
-        return (await self.factories.customer.create(session, {'id': customer_id})).to_dict()
-
-    async def register_customer(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
-        customer = await self.factories.customer.create(session, data)
-        await customer.save(session)
-        await session.commit()
-        return customer.to_dict()
-
-    async def edit_customer(self, session: AsyncSession, customer_id: int, data: dict[str, Any]) -> dict[str, Any]:
-        customer = await self.factories.customer.create(session, {'id': customer_id})
-        customer.replace(data)
-        await customer.save(session)
-        await session.commit()
-        return customer.to_dict()
-
-    async def delete_customer(self, session: AsyncSession, customer_id: int, confirmed: bool) -> None:
-        customer = await self.factories.customer.create(session, {'id': customer_id})
-        await customer.delete_with_units(session, confirmed)
-        await session.commit()
-
-    async def list_units(self, session: AsyncSession, customer_id: int) -> list[dict[str, Any]]:
-        customer = await self.factories.customer.create(session, {'id': customer_id})
-        return await customer.listing_units(session, self.credentials)
-
-    async def register_unit(self, session: AsyncSession, customer_id: int, data: dict[str, Any]) -> dict[str, Any]:
-        customer = await self.factories.customer.create(session, {'id': customer_id})
-        unit = await customer.create_unit(session, data)
-        await session.commit()
-        return unit.to_dict()
-
-    async def get_unit(self, session: AsyncSession, unit_id: int) -> dict[str, Any]:
-        return (await self.factories.unit.create(session, {'id': unit_id})).to_dict()
-
-    async def edit_unit(self, session: AsyncSession, unit_id: int, data: dict[str, Any]) -> dict[str, Any]:
-        unit = await self.factories.unit.create(session, {'id': unit_id})
-        unit.replace(data)
-        await unit.save(session)
-        await session.commit()
-        return unit.to_dict()
-
-    # The places, and the address a CEP gives.
-
-    async def list_countries(self, session: AsyncSession) -> list[dict[str, Any]]:
-        return [country.to_dict() for country in await self.factories.country.create_all(session)]
-
-    async def list_states(self, session: AsyncSession, country_code: str) -> list[dict[str, Any]]:
-        country = await self.factories.country.create_with_code(session, country_code)
-        return await country.listing_states(session)
-
-    async def list_cities(self, session: AsyncSession, country_code: str, abbreviation: str) -> list[dict[str, Any]]:
-        state = await self.factories.state.create_with_abbreviation(session, abbreviation, country_code)
-        return await state.listing_cities(session)
-
-    async def find_address(self, cep: str) -> dict[str, Any]:
-        """The address of a CEP, to fill a form; nothing is saved. The connection is asked for by the use case, not
-        held by this class."""
-        connection = services.ConnectionService.get_a_cep_connection()
-        return await connection.find_address(cep)

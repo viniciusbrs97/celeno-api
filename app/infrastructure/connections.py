@@ -58,27 +58,3 @@ class BaseConnection:
             raise self.Error(response.status_code, body)
         return response.json() if response.content else None
 
-
-class ViaCepConnection(BaseConnection):
-    """The public address lookup. Its own failure is translated here into the business error it is: nobody outside
-    this module sees a ViaCepConnection.Error, and no message names the service."""
-
-    class Error(BaseConnection.Error):
-        pass
-
-    base_url = config.VIA_CEP_URL
-
-    async def find_address(self, cep: str) -> dict[str, Any]:
-        """The address of a CEP (8 digits, with or without the dash), in our own keys. An unknown CEP answers 200
-        with {'erro': true}, so the body says more than the status."""
-        digits = cep.replace('-', '')
-        try:
-            answer = await self.get(f'/ws/{digits}/json/')
-        except self.Error as exc:
-            raise exceptions.CepUnavailable() from exc
-        if not answer or answer.get('erro'):
-            raise exceptions.CepNotFound(f'CEP {cep} not found')
-        return {'zip_code': digits, 'street': answer.get('logradouro') or None,
-                'complement': answer.get('complemento') or None, 'district': answer.get('bairro') or None,
-                'city': answer.get('localidade') or None, 'state': answer.get('uf') or None,
-                'ibge_code': int(answer['ibge']) if answer.get('ibge') else None}

@@ -16,8 +16,7 @@ from app.infrastructure import auth
 if not config.DATABASE_URL.rsplit('/', 1)[-1].endswith('_test'):
     raise pytest.UsageError(f'DATABASE_URL must point to a *_test database, got {config.DATABASE_URL!r}')
 
-TABLES = 'units, customers, users, cities, states, countries'
-PLACES = {'MT': ['Sorriso', 'Lucas do Rio Verde'], 'SP': ['São Paulo']}
+TABLES = 'users'
 
 
 @pytest.fixture
@@ -35,22 +34,11 @@ def clean_identities():
 
 @pytest.fixture
 async def sessions():
-    """Session factory on empty tables, with the reference places the migrations would load. NullPool: each test
-    runs in its own event loop."""
+    """Session factory on empty tables. NullPool: each test runs in its own event loop."""
     engine = create_async_engine(config.DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.run_sync(models.Base.metadata.create_all)
         await conn.execute(text(f'TRUNCATE {TABLES} RESTART IDENTITY CASCADE'))
-    async with async_sessionmaker(engine, expire_on_commit=False)() as session:
-        country = models.Country(code='BR', name='Brasil')
-        session.add(country)
-        await session.flush()
-        for abbreviation, names in PLACES.items():
-            state = models.State(country_id=country.id, abbreviation=abbreviation, name=abbreviation)
-            session.add(state)
-            await session.flush()
-            session.add_all([models.City(state_id=state.id, name=name) for name in names])
-        await session.commit()
     yield async_sessionmaker(engine, expire_on_commit=False)
     await engine.dispose()
 
@@ -89,10 +77,3 @@ async def client(anonymous_client, user):
     main.app.dependency_overrides[dependencies.get_me] = lambda: reception.User.create(profile)
     return anonymous_client
 
-
-@pytest.fixture
-async def customer(session) -> int:
-    customer = models.Customer(person_type='individual', name='Check customer')
-    session.add(customer)
-    await session.commit()
-    return customer.id

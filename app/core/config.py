@@ -16,8 +16,6 @@ SESSION_SECONDS = 8 * 60 * 60
 SHOW_DOCS = os.environ.get('SHOW_DOCS', 'false') == 'true'
 # Front origins allowed to call the API with the session cookie, comma separated.
 CORS_ORIGINS = os.environ.get('CORS_ORIGINS', 'http://localhost:8099').split(',')
-# The address lookup, the one service this API talks to.
-VIA_CEP_URL = os.environ.get('VIA_CEP_URL', 'https://viacep.com.br')
 MIN_PASSWORD_LENGTH = 6
 # The first access of a local install: the API creates this user when it starts, if its email is not registered.
 LOCAL_USER_EMAIL = os.environ.get('LOCAL_USER_EMAIL')

@@ -18,7 +18,7 @@ class UserEntity(base.BaseEntity):
 
     repository = models.User
     columns = ('auth_id', 'name', 'email')
-    hidden_fields = frozenset({'auth_id', 'deleted', 'created_at', 'updated_at'})
+    hidden_fields = frozenset({'auth_id', 'created_at', 'updated_at'})
 
     def __init__(self, email: str | None = None, name: str | None = None, auth_id: uuid.UUID | None = None,
                  token: str | None = None, instance: models.User | None = None):

@@ -15,7 +15,7 @@ class BaseEntity:
     # Hook: the attributes the entity is initialized with, which save writes in the columns of the same name.
     columns: tuple[str, ...] = ()
     # Columns left out of to_dict().
-    hidden_fields: frozenset[str] = frozenset({'deleted'})
+    hidden_fields: frozenset[str] = frozenset()
 
     def __init__(self, instance: models.Base | None = None):
         self._instance = instance  # its row: None until the first save
@@ -63,9 +63,8 @@ class BaseEntity:
         await session.flush()
 
     async def delete(self, session: AsyncSession) -> None:
-        """Soft delete: the row stays, lookups stop finding it."""
-        self._instance.deleted = True
-        session.add(self._instance)
+        """Deletes the row: there is no soft delete, the erasure LGPD asks for is real."""
+        await session.delete(self._instance)
         await session.flush()
 
     def to_dict(self) -> dict[str, Any]:

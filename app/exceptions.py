@@ -6,56 +6,6 @@ class BusinessError(Exception):
     error_code = 'business-error'
 
 
-class CustomerNotFound(BusinessError):
-    status = 404
-    error_code = 'customer-not-found'
-
-
-class CustomerCodeTaken(BusinessError):
-    status = 409
-    error_code = 'customer-code-taken'
-
-
-class UnitNotFound(BusinessError):
-    status = 404
-    error_code = 'unit-not-found'
-
-
-class UnitNotInCustomer(BusinessError):
-    """A unit of another customer."""
-
-    status = 422
-    error_code = 'unit-not-in-customer'
-
-
-class CountryNotFound(BusinessError):
-    status = 404
-    error_code = 'country-not-found'
-
-
-class StateNotFound(BusinessError):
-    status = 422
-    error_code = 'state-not-found'
-
-
-class CityNotFound(BusinessError):
-    status = 422
-    error_code = 'city-not-found'
-
-
-class CepNotFound(BusinessError):
-    status = 404
-    error_code = 'cep-not-found'
-
-
-class CepUnavailable(BusinessError):
-    status = 502
-    error_code = 'cep-unavailable'
-
-    def __init__(self):
-        super().__init__('the address lookup is unavailable')
-
-
 class NotAuthenticated(BusinessError):
     status = 401
     error_code = 'not-authenticated'
@@ -92,11 +42,10 @@ class AuthUnavailable(BusinessError):
 
 
 class DeletionNeedsConfirmation(BusinessError):
-    """Deleting a customer takes its units along: it happens only once confirmed. The units tell what would go."""
+    """Deleting a patient takes all their data along: it happens only once confirmed."""
 
     status = 409
     error_code = 'deletion-needs-confirmation'
 
-    def __init__(self, units: list[dict]):
-        super().__init__('deleting it deletes its units: confirm to go on')
-        self.units = units
+    def __init__(self):
+        super().__init__('deleting the patient deletes all their data: confirm to go on')

@@ -8,15 +8,15 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
-    # Assumes every model has `id` and `deleted`; soft-deleted rows are invisible to lookups.
+    # Assumes every model has `id`.
     @classmethod
     async def find_by_id(cls, session: AsyncSession, id: int) -> Self | None:
-        return await session.scalar(select(cls).where(cls.id == id, cls.deleted.is_(False)))
+        return await session.get(cls, id)
 
     # ponytail: unpaginated, add limit/offset when collections grow
     @classmethod
     async def find_all(cls, session: AsyncSession) -> Sequence[Self]:
-        return (await session.scalars(select(cls).where(cls.deleted.is_(False)).order_by(cls.id))).all()
+        return (await session.scalars(select(cls).order_by(cls.id))).all()
 
 
 class TimestampMixin:

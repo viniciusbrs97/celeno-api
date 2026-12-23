@@ -51,5 +51,5 @@ async def test_logging_out_drops_the_session(anonymous_client):
 
 
 async def test_the_service_token_is_not_a_session(anonymous_client):
-    answer = await anonymous_client.get('/customers', headers={'Authorization': f'Bearer {config.SERVICE_TOKEN}'})
+    answer = await anonymous_client.get('/users/me', headers={'Authorization': f'Bearer {config.SERVICE_TOKEN}'})
     assert answer.status_code == 401

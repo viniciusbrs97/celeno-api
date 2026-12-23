@@ -9,7 +9,7 @@ import pytest
 
 APP = Path(__file__).parents[1] / 'app'
 HTTP_BORDER = ('fastapi', 'starlette', 'app.api', 'app.schemas')
-WHAT_WE_USE = re.compile(r'postg|redis|kratos|\bory\b|viacep|celeno.?api|\bs3\b|boto|\baws\b|scrypt', re.I)
+WHAT_WE_USE = re.compile(r'postg|redis|kratos|\bory\b|celeno.?api|\bs3\b|boto|\baws\b|scrypt', re.I)
 
 
 def imports_of(path: Path) -> set[str]:
