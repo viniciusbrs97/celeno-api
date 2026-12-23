@@ -20,6 +20,8 @@ CORS_ORIGINS = os.environ.get('CORS_ORIGINS', 'http://localhost:8099').split(','
 KRATOS_PUBLIC_URL = os.environ['KRATOS_PUBLIC_URL']
 KRATOS_ADMIN_URL = os.environ['KRATOS_ADMIN_URL']
 MIN_PASSWORD_LENGTH = 8  # Kratos' own default
+# Where the unit is: what "today" means for a follow-up's date.
+TIMEZONE = 'America/Sao_Paulo'
 # The first access of a local install: the API creates this user when it starts, if its email is not registered.
 LOCAL_USER_EMAIL = os.environ.get('LOCAL_USER_EMAIL')
 LOCAL_USER_PWD = os.environ.get('LOCAL_USER_PWD')

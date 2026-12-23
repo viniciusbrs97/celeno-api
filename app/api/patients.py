@@ -2,7 +2,7 @@ from fastapi import APIRouter, status
 
 from app.api import camel, dependencies
 from app.core import database
-from app.schemas import patient
+from app.schemas import follow_up, patient
 
 router = APIRouter(prefix='/patients', tags=['patients'])
 
@@ -36,3 +36,17 @@ async def delete_patient(patient_id: int, me: dependencies.MeDep, session: datab
                          confirmed: bool = False):
     """Deletes the patient and everything of theirs. Without `confirmed`, `409 deletion-needs-confirmation`."""
     await me.delete_patient(session, patient_id, confirmed)
+
+
+@router.get('/{patient_id}/follow-ups')
+async def list_follow_ups(patient_id: int, me: dependencies.MeDep, session: database.SessionDep):
+    """In date order, each with its `bmi`. Their doctor, or the patient themselves."""
+    return camel.to_camel(await me.list_follow_ups(session, patient_id))
+
+
+@router.post('/{patient_id}/follow-ups', status_code=status.HTTP_201_CREATED)
+async def register_follow_up(patient_id: int, body: follow_up.FollowUpInput, me: dependencies.MeDep,
+                             session: database.SessionDep):
+    """`penId` and `doseMg` from the catalog: the follow-up keeps a copy of the brand and the dose
+    (`422 pen-dose-not-found`). One per day (`409 follow-up-date-taken`), never in the future."""
+    return camel.to_camel(await me.register_follow_up(session, patient_id, body.model_dump()))

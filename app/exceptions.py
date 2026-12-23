@@ -70,6 +70,23 @@ class PenDoseNotFound(BusinessError):
     error_code = 'pen-dose-not-found'
 
 
+class FollowUpNotFound(BusinessError):
+    status = 404
+    error_code = 'follow-up-not-found'
+
+
+class FollowUpDateTaken(BusinessError):
+    """One follow-up per patient per day."""
+
+    status = 409
+    error_code = 'follow-up-date-taken'
+
+
+class FollowUpDateInFuture(BusinessError):
+    status = 422
+    error_code = 'follow-up-date-in-future'
+
+
 class DeletionNeedsConfirmation(BusinessError):
     """Deleting a patient takes all their data along: it happens only once confirmed."""
 

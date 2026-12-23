@@ -18,7 +18,7 @@ from tests import kratos as fake
 if not config.DATABASE_URL.rsplit('/', 1)[-1].endswith('_test'):
     raise pytest.UsageError(f'DATABASE_URL must point to a *_test database, got {config.DATABASE_URL!r}')
 
-TABLES = 'pens, patients, users'
+TABLES = 'follow_ups, pens, patients, users'
 DOCTOR_PASSWORD = 'segredo123'
 
 
@@ -125,3 +125,11 @@ async def other_doctor(session, kratos) -> models.User:
     session.add(doctor)
     await session.commit()
     return doctor
+
+
+@pytest.fixture
+async def pen(session) -> int:
+    pen = models.Pen(brand='Ozempic', doses_mg=[Decimal('0.25'), Decimal('0.5'), Decimal(1)])
+    session.add(pen)
+    await session.commit()
+    return pen.id

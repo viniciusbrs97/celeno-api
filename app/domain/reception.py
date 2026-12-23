@@ -28,6 +28,10 @@ class Factories:
     def pen(self):
         return services.ClinicService.get_a_pen_factory()
 
+    @property
+    def follow_up(self):
+        return services.ClinicService.get_a_follow_up_factory()
+
 
 class User:
     """Whoever is using the system: the authenticated user (`me`), the visitor with no session yet, or the system
@@ -130,6 +134,32 @@ class User:
     async def delete_patient(self, session: AsyncSession, patient_id: int, confirmed: bool) -> None:
         patient = await self._patient_to_write(session, patient_id)
         await patient.delete_with_everything(session, confirmed)
+        await session.commit()
+
+    # The follow-ups of a patient, each with the BMI.
+
+    async def list_follow_ups(self, session: AsyncSession, patient_id: int) -> list[dict[str, Any]]:
+        patient = await self.factories.patient.create_with_id(session, patient_id)
+        patient.check_reader(self.id)
+        return await patient.listing_follow_ups(session)
+
+    async def register_follow_up(self, session: AsyncSession, patient_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        patient = await self._patient_to_write(session, patient_id)
+        created = await patient.add_follow_up(session, data)
+        await session.commit()
+        return created
+
+    async def edit_follow_up(self, session: AsyncSession, follow_up_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        follow_up = await self.factories.follow_up.create_with_id(session, follow_up_id)
+        patient = await self._patient_to_write(session, follow_up.patient_id)
+        edited = await patient.edit_follow_up(session, follow_up, data)
+        await session.commit()
+        return edited
+
+    async def delete_follow_up(self, session: AsyncSession, follow_up_id: int) -> None:
+        follow_up = await self.factories.follow_up.create_with_id(session, follow_up_id)
+        await self._patient_to_write(session, follow_up.patient_id)
+        await follow_up.delete(session)
         await session.commit()
 
     # The doctor's catalog of pens.

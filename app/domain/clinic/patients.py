@@ -1,12 +1,13 @@
 import uuid
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import exceptions, models
 from app.domain import base
+from app.domain.clinic import follow_ups, pens
 
 
 class PatientEntity(base.BaseEntity):
@@ -92,6 +93,33 @@ class PatientEntity(base.BaseEntity):
         await super().save(session)
         await session.refresh(self._instance, ['doctor'])  # her name goes along with the patient
 
+    def bmi_for(self, weight_kg: Decimal) -> Decimal:
+        """Weight over height squared, with one decimal: always from today's height, so editing it recalculates
+        every BMI (fine for adults)."""
+        return (weight_kg / self.height_m ** 2).quantize(Decimal('0.1'), ROUND_HALF_UP)
+
+    async def listing_follow_ups(self, session: AsyncSession) -> list[dict[str, Any]]:
+        return [self._with_bmi(follow_up)
+                for follow_up in await follow_ups.FollowUpEntity.create_all_of_patient(session, self.id)]
+
+    async def add_follow_up(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        """data: {'date', 'weight_kg', 'pen_id', 'dose_mg'}; the pen is one of the catalog."""
+        follow_up = await follow_ups.FollowUpEntity.create(
+            session, {'patient_id': self.id, 'date': data['date'], 'weight_kg': data['weight_kg']})
+        follow_up.choose_pen(await self._pen(session, data['pen_id']), data['dose_mg'])
+        await follow_up.save(session)
+        return self._with_bmi(follow_up)
+
+    async def edit_follow_up(self, session: AsyncSession, follow_up: follow_ups.FollowUpEntity,
+                             data: dict[str, Any]) -> dict[str, Any]:
+        """The same data as add_follow_up. One of another patient is not found here."""
+        if follow_up.patient_id != self.id:
+            raise exceptions.FollowUpNotFound(f'follow-up {follow_up.id} not found')
+        follow_up.replace({'date': data['date'], 'weight_kg': data['weight_kg']})
+        follow_up.choose_pen(await self._pen(session, data['pen_id']), data['dose_mg'])
+        await follow_up.save(session)
+        return self._with_bmi(follow_up)
+
     async def delete_with_everything(self, session: AsyncSession, confirmed: bool) -> None:
         """The patient and all their data, for real (LGPD erasure): only once confirmed."""
         if not confirmed:
@@ -100,6 +128,13 @@ class PatientEntity(base.BaseEntity):
 
     def to_dict(self) -> dict[str, Any]:
         return super().to_dict() | {'doctor_name': self._instance.doctor.name}
+
+    def _with_bmi(self, follow_up: follow_ups.FollowUpEntity) -> dict[str, Any]:
+        return follow_up.to_dict() | {'bmi': self.bmi_for(follow_up.weight_kg)}
+
+    @staticmethod
+    async def _pen(session: AsyncSession, pen_id: int | None) -> pens.PenEntity | None:
+        return None if pen_id is None else await pens.PenEntity.create_with_id(session, pen_id)
 
     @staticmethod
     def _lower(email: str | None) -> str | None:
