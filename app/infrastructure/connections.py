@@ -110,3 +110,7 @@ class KratosAdminConnection(BaseConnection):
 
     async def delete_identity(self, auth_id: str) -> None:
         await self.delete(f'/admin/identities/{auth_id}')
+
+    async def delete_sessions(self, auth_id: str) -> None:
+        """Every session of the identity ends."""
+        await self.delete(f'/admin/identities/{auth_id}/sessions')

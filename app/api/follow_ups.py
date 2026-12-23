@@ -12,8 +12,9 @@ router = APIRouter(prefix='/follow-ups', tags=['follow-ups'])
 @router.put('/{follow_up_id}')
 async def edit_follow_up(follow_up_id: int, body: follow_up.FollowUpInput, me: dependencies.MeDep,
                          session: database.SessionDep):
-    """The same payload as POST: `penId: null` clears the pen."""
-    return camel.to_camel(await me.edit_follow_up(session, follow_up_id, body.model_dump()))
+    """The same payload as POST: `penId: null` clears the pen; leaving penId and doseMg out keeps the saved ones,
+    even when the pen or that dose has left the catalog."""
+    return camel.to_camel(await me.edit_follow_up(session, follow_up_id, body.model_dump(exclude_unset=True)))
 
 
 @router.delete('/{follow_up_id}', status_code=status.HTTP_204_NO_CONTENT)

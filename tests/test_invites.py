@@ -119,6 +119,19 @@ async def test_a_new_link_changes_the_password_and_the_email(log_in_as, session,
         'maria.souza@example.com'
 
 
+async def test_a_new_link_ends_the_old_sessions(log_in_as, doctor, patient):
+    """A new password is often because someone else knew the old one: their session ends too."""
+    api = log_in_as(doctor)
+    await accept(api, await invite(api, patient))
+    old_session = api.cookies[config.SESSION_COOKIE]
+    api = log_in_as(doctor)
+    assert (await accept(api, await invite(api, patient), password='outra-senha-1')).status_code == 200
+    assert (await api.get('/users/me')).status_code == 200
+    api.cookies.clear()
+    api.cookies.set(config.SESSION_COOKIE, old_session)
+    assert (await api.get('/users/me')).status_code == 401
+
+
 async def test_a_new_invite_replaces_the_old_one(client, patient):
     first = await invite(client, patient)
     await invite(client, patient)

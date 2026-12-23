@@ -165,9 +165,15 @@ class User:
         return patient.to_dict()
 
     async def edit_patient(self, session: AsyncSession, patient_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        """A name correction reaches their access too (the access log shows it). The email of the access changes
+        only with a new link, which the patient accepts."""
         patient = await self._patient_to_write(session, patient_id)
         patient.replace(data)
         await patient.save(session)
+        if patient.user_id is not None:
+            user = await self.factories.user.create_with_id(session, patient.user_id)
+            user.replace({'name': patient.name})
+            await user.save(session)
         await session.commit()
         return patient.to_dict()
 

@@ -28,12 +28,18 @@ class Authentication:
             return await self._admin.create_identity(email, password)
 
     async def set_credentials(self, auth_id: str, email: str, password: str) -> None:
-        """The identity's email and password, both replaced; raises InvalidPassword, UserNotFound,
+        """The identity's email and password, both replaced, and the sessions of the old ones ended (a new password
+        is often because someone else knew the old one); raises InvalidPassword, UserNotFound,
         EmailAlreadyRegistered."""
         self._check_password(password)
         with self._translating({404: exceptions.UserNotFound(f'no identity {auth_id}'),
                                 409: exceptions.EmailAlreadyRegistered(f'{email} is already registered')}):
             await self._admin.update_identity(auth_id, email, password)
+        try:
+            with self._translating({404: exceptions.UserNotFound(f'no session of {auth_id}')}):
+                await self._admin.delete_sessions(auth_id)
+        except exceptions.UserNotFound:  # the identity has no session: Kratos answers 404
+            pass
 
     async def delete_identity(self, auth_id: str) -> None:
         """An identity already gone is not an error."""

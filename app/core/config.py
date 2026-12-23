@@ -13,7 +13,7 @@ SESSION_COOKIE = 'celeno_session'
 SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'true') != 'false'
 SESSION_SECONDS = 8 * 60 * 60
 # The front, where an invite link takes the patient; and how long the link lasts.
-FRONT_URL = os.environ.get('FRONT_URL', 'http://localhost:8099')
+FRONT_URL = os.environ['FRONT_URL']  # the invite links point here
 INVITE_DAYS = 7
 # The accesses screen shows the last ones. ponytail: no pagination, add it when the doctor needs older ones.
 ACCESSES_SHOWN = 200

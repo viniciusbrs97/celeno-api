@@ -39,6 +39,12 @@ class FakeKratos:
                 return httpx.Response(409, json={})
             password = body['credentials']['password']['config']['password']
             return httpx.Response(201, json={'id': self.add(email, password, auth_id=self.next_id)})
+        if method == 'DELETE' and path.endswith('/sessions'):  # 404 also when it has none, as the real one
+            auth_id = path.split('/')[3]
+            if auth_id not in self.sessions.values():
+                return httpx.Response(404, json={})
+            self.sessions = {token: found for token, found in self.sessions.items() if found != auth_id}
+            return httpx.Response(204)
         if path.startswith('/admin/identities/'):
             auth_id = path.rsplit('/', 1)[-1]
             email = next((email for email, found in self.identities.items() if found['id'] == auth_id), None)

@@ -66,3 +66,23 @@ async def test_deleting_needs_confirmation(client, session, patient):
     gone = await client.get(f'/patients/{patient}')
     assert gone.status_code == 404 and gone.json()['errorCode'] == 'patient-not-found'
     assert await session.scalar(text('select count(*) from patients')) == 0
+
+
+async def test_another_doctor_cannot_invite_or_delete_the_patient(log_in_as, patient, other_doctor):
+    client = log_in_as(other_doctor)
+    assert (await client.post(f'/patients/{patient}/invite')).status_code == 403
+    assert (await client.delete(f'/patients/{patient}', params={'confirmed': 'true'})).status_code == 403
+
+
+async def test_the_patient_cannot_invite_or_delete_themself(log_in_as, patient, patient_user):
+    client = log_in_as(patient_user)
+    assert (await client.post(f'/patients/{patient}/invite')).status_code == 403
+    assert (await client.delete(f'/patients/{patient}', params={'confirmed': 'true'})).status_code == 403
+
+
+async def test_renaming_the_patient_renames_their_access(log_in_as, session, doctor, patient, patient_user):
+    """A correction of the name reaches every copy of it: the access log shows the user's name."""
+    edited = await log_in_as(doctor).put(f'/patients/{patient}', json={**MARIA, 'name': 'Maria Sousa'})
+    assert edited.status_code == 200, edited.text
+    name = await session.scalar(text('select name from users where id = :id'), {'id': patient_user.id})
+    assert name == 'Maria Sousa'

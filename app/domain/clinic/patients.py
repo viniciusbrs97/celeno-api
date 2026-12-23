@@ -144,11 +144,13 @@ class PatientEntity(base.BaseEntity):
 
     async def edit_follow_up(self, session: AsyncSession, follow_up: follow_ups.FollowUpEntity,
                              data: dict[str, Any]) -> dict[str, Any]:
-        """The same data as add_follow_up. One of another patient is not found here."""
+        """The same data as add_follow_up; without 'pen_id', the saved brand and dose stay (changing the catalog
+        never rewrites a visit). One of another patient is not found here."""
         if follow_up.patient_id != self.id:
             raise exceptions.FollowUpNotFound(f'follow-up {follow_up.id} not found')
         follow_up.replace({'date': data['date'], 'weight_kg': data['weight_kg']})
-        follow_up.choose_pen(await self._pen(session, data['pen_id']), data['dose_mg'])
+        if 'pen_id' in data:
+            follow_up.choose_pen(await self._pen(session, data['pen_id']), data.get('dose_mg'))
         await follow_up.save(session)
         return self._with_bmi(follow_up)
 

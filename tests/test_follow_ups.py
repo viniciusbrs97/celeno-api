@@ -1,9 +1,12 @@
 """The follow-ups: weight and pen per visit, the BMI from the patient's height."""
 from datetime import datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import text
+
+from app import models
 
 pytestmark = pytest.mark.anyio
 
@@ -93,3 +96,36 @@ async def test_deleting_the_patient_takes_the_follow_ups(client, session, patien
     await add(client, patient)
     assert (await client.delete(f'/patients/{patient}', params={'confirmed': 'true'})).status_code == 204
     assert await session.scalar(text('select count(*) from follow_ups')) == 0
+
+
+async def test_an_edit_without_the_pen_keeps_the_one_saved(client, patient, pen):
+    """The pen lost that dose, or left the catalog: fixing the weight keeps what the visit had."""
+    follow_up = (await add(client, patient, penId=pen, doseMg=0.5)).json()['id']
+    assert (await client.put(f'/pens/{pen}', json={'brand': 'Ozempic', 'dosesMg': [1]})).status_code == 200
+    edited = await client.put(f'/follow-ups/{follow_up}', json={**VISIT, 'weightKg': 97.5})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['penBrand'] == 'Ozempic' and edited.json()['penDoseMg'] == 0.5
+    assert (await client.delete(f'/pens/{pen}')).status_code == 204
+    edited = await client.put(f'/follow-ups/{follow_up}', json={**VISIT, 'weightKg': 97})
+    assert edited.json()['weightKg'] == 97 and edited.json()['penBrand'] == 'Ozempic'
+    assert edited.json()['penDoseMg'] == 0.5
+
+
+async def test_a_patient_cannot_read_the_follow_ups_of_another(client, log_in_as, session, doctor, patient,
+                                                                patient_user):
+    other = models.Patient(doctor_id=doctor.id, name='Ana Lima', height_m=Decimal('1.60'))
+    session.add(other)
+    await session.commit()
+    await add(client, other.id)
+    answer = await log_in_as(patient_user).get(f'/patients/{other.id}/follow-ups')
+    assert answer.status_code == 403
+    assert answer.json()['errorCode'] == 'not-allowed'
+
+
+async def test_another_doctor_cannot_touch_the_follow_ups(client, log_in_as, patient, other_doctor):
+    follow_up = (await add(client, patient)).json()['id']
+    other = log_in_as(other_doctor)
+    assert (await other.get(f'/patients/{patient}/follow-ups')).status_code == 403
+    assert (await add(other, patient, date='2026-11-01')).status_code == 403
+    assert (await other.put(f'/follow-ups/{follow_up}', json=VISIT)).status_code == 403
+    assert (await other.delete(f'/follow-ups/{follow_up}')).status_code == 403
