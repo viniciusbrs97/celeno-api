@@ -69,7 +69,8 @@ e as telas se leem no celular.
 - **API: `PUT /users/me`** com `{ name, email, currentPassword, newPassword }`:
   - `newPassword` é opcional (null mantém a senha);
   - confere a senha atual: um login no Kratos com o e-mail atual e `currentPassword`, e a sessão desse login
-    encerrada na hora. Errada: `401 wrong-current-password`, com a frase "A senha atual não confere.";
+    encerrada na hora. Errada: `403 wrong-current-password` (403, não 401: quem errou a senha continua logado),
+    com a frase "A senha atual não confere.";
   - o paciente não muda o nome: um `name` diferente do atual é `403 not-allowed`;
   - só o nome mudou: nada muda no Kratos e a sessão continua;
   - o e-mail ou a senha mudou: troca no Kratos pelo `set_credentials` que já existe, com a senha nova ou, sem ela, a atual. Ele encerra todas as
