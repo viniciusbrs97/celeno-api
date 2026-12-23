@@ -160,6 +160,11 @@ class PatientEntity(base.BaseEntity):
             raise exceptions.DeletionNeedsConfirmation()
         await self.delete(session)
 
+    @property
+    def doctor(self) -> dict[str, Any]:
+        """Their doctor's name and specialty: the line under the brand that the patient sees."""
+        return {'name': self._instance.doctor.name, 'specialty': self._instance.doctor.specialty}
+
     def to_dict(self) -> dict[str, Any]:
         return super().to_dict() | {'doctor_name': self._instance.doctor.name}
 

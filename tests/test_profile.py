@@ -112,3 +112,33 @@ async def test_a_provider_failure_mid_change_changes_nothing(log_in_as, session,
     assert answer.status_code == 502
     assert answer.json()['errorCode'] == 'auth-unavailable'
     assert (await session.execute(text('select name, email from users'))).one() == ('Dra. Check', 'doctor@example.com')
+
+
+async def test_the_doctor_sets_her_specialty(log_in_as, doctor):
+    api = log_in_as(doctor)
+    edited = await edit(api, specialty=' Medicina de Família ')
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['specialty'] == 'Medicina de Família'
+    assert (await api.get('/users/me')).json()['specialty'] == 'Medicina de Família'
+
+
+async def test_an_empty_specialty_is_none(log_in_as, doctor):
+    api = log_in_as(doctor)
+    await edit(api, specialty='Medicina de Família')
+    edited = await edit(api, specialty='  ')
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['specialty'] is None
+
+
+async def test_the_patient_sees_their_doctors_line(log_in_as, doctor, patient_user):
+    await edit(log_in_as(doctor), specialty='Medicina de Família')
+    me = await log_in_as(patient_user).get('/users/me')
+    assert me.json()['doctor'] == {'name': 'Dra. Check', 'specialty': 'Medicina de Família'}
+
+
+async def test_the_patient_cannot_set_a_specialty(log_in_as, patient_user):
+    answer = await log_in_as(patient_user).put('/users/me', json={
+        'name': 'Maria Souza', 'email': 'maria@example.com', 'currentPassword': 'segredo123',
+        'specialty': 'Cardiologia'})
+    assert answer.status_code == 403
+    assert answer.json()['errorCode'] == 'not-allowed'

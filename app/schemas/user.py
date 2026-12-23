@@ -14,3 +14,4 @@ class ProfileInput(base.CamelInput):
     email: str = Constraint(max_length=255, pattern=base.EMAIL)
     current_password: str = Constraint(min_length=1)
     new_password: str | None = None  # the minimum length is the provider's rule (422 invalid-password)
+    specialty: str | None = Constraint(default=None, max_length=120)  # a doctor's; empty clears it

@@ -24,6 +24,7 @@ class User(base.TimestampMixin, base.Base):
     name: Mapped[str] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(10))  # 'doctor' or 'patient'
+    specialty: Mapped[str | None] = mapped_column(String(120))  # a doctor's, under the brand in the header
 
     @classmethod
     async def find_by_auth_id(cls, session: AsyncSession, auth_id: uuid.UUID) -> 'User | None':

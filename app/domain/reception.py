@@ -131,12 +131,15 @@ class User:
         {'user': the profile, 'token' and 'expires_at' of the new session, or None when the login did not change}."""
         user = await self.factories.user.create_with_id(session, self.id)
         await user.confirm_password(data['current_password'])
+        specialty = (data.get('specialty') or '').strip() or None
         if self.role == 'patient' and data['name'] != user.name:
             raise exceptions.NotAllowed("a patient's name is their record's: their doctor changes it")
+        if self.role == 'patient' and specialty:
+            raise exceptions.NotAllowed('only a doctor has a specialty')
         email, new_password = data['email'].strip().lower(), data['new_password'] or None
         password = new_password or data['current_password']
         changes_login = email != user.email or new_password is not None
-        user.replace({'name': data['name']})
+        user.replace({'name': data['name'], 'specialty': specialty})
         if changes_login:
             await user.change_credentials(session, email, password)
         else:
@@ -155,9 +158,10 @@ class User:
     async def _profile(self, session: AsyncSession, profile: dict[str, Any]) -> dict[str, Any]:
         if profile.get('role') == 'patient':
             try:
-                profile['patient_id'] = (await self.factories.patient.create_with_user_id(session, profile['id'])).id
+                patient = await self.factories.patient.create_with_user_id(session, profile['id'])
+                profile['patient_id'], profile['doctor'] = patient.id, patient.doctor
             except exceptions.PatientNotFound:
-                profile['patient_id'] = None
+                profile['patient_id'], profile['doctor'] = None, None
         return profile
 
     async def list_accesses(self, session: AsyncSession) -> list[dict[str, Any]]:
