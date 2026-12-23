@@ -1,3 +1,4 @@
+import contextlib
 import logging
 from typing import Any, Self
 
@@ -140,19 +141,24 @@ class User:
         password = new_password or data['current_password']
         changes_login = email != user.email or new_password is not None
         user.replace({'name': data['name'], 'specialty': specialty})
-        if changes_login:
-            await user.change_credentials(session, email, password)
-        else:
-            await user.save(session)
-        if self.role == 'patient':
-            patient = await self.factories.patient.create_with_user_id(session, user.id)
-            patient.replace({'email': email})
-            await patient.save(session)
-        await session.commit()
+        async with contextlib.AsyncExitStack() as saving:
+            if changes_login:
+                await saving.enter_async_context(
+                    user.changing_credentials(session, email, password, data['current_password']))
+            else:
+                await user.save(session)
+            if self.role == 'patient':
+                patient = await self.factories.patient.create_with_user_id(session, user.id)
+                patient.replace({'email': email})
+                await patient.save(session)
+            await session.commit()
         token = expires_at = None
         if changes_login:
-            await user.log_in(session, password)
-            token, expires_at = user.token, user.expires_at
+            try:
+                await user.log_in(session, password)
+                token, expires_at = user.token, user.expires_at
+            except exceptions.AuthUnavailable:  # saved all the same: with no session, they log in again
+                logger.warning('profile of user %s saved, but the new session did not open', user.id)
         return {'user': await self._profile(session, user.to_dict()), 'token': token, 'expires_at': expires_at}
 
     async def _profile(self, session: AsyncSession, profile: dict[str, Any]) -> dict[str, Any]:

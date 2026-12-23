@@ -107,6 +107,25 @@ class UserEntity(base.BaseEntity):
         await self._authenticator.set_credentials(str(self._auth_id), self.email, password)
         await self.save(session)
 
+    @contextlib.asynccontextmanager
+    async def changing_credentials(self, session: AsyncSession, email: str, password: str,
+                                   old_password: str) -> AsyncIterator[None]:
+        """A new email and password, in the provider and here, all or none: the block saves and commits. Anything
+        failing after the provider took them puts the old ones back there (the sessions may have ended by then).
+        Nothing changes if the email is someone else's."""
+        old_email, self._email = self.email, email.strip().lower()
+        await self._check(session)
+        await self._authenticator.replace_credentials(str(self._auth_id), self.email, password)
+        try:
+            await self._authenticator.end_sessions(str(self._auth_id))
+            await self.save(session)
+            yield
+        except Exception:
+            await session.rollback()
+            self._email = old_email
+            await self._restore_credentials(old_password)
+            raise
+
     async def delete_with_identity(self, session: AsyncSession) -> None:
         """The user here, committed, then the identity in the provider: an identity left behind cannot log in without
         a user, and goes to the log to be deleted by hand."""
@@ -160,6 +179,13 @@ class UserEntity(base.BaseEntity):
         found = await self.create_with_auth_id(session, identity['auth_id'])
         found._token, found._expires_at = self.token, identity['expires_at']
         vars(self).update(vars(found))
+
+    async def _restore_credentials(self, password: str) -> None:
+        try:
+            await self._authenticator.replace_credentials(str(self._auth_id), self.email, password)
+        except exceptions.BusinessError:
+            logger.exception('identity %s kept the new login, but this user did not: put it back by hand',
+                             self._auth_id)
 
     async def _forget_identity(self) -> None:
         try:
