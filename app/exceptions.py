@@ -41,6 +41,13 @@ class AuthUnavailable(BusinessError):
         super().__init__('the login service is unavailable')
 
 
+class WrongCurrentPassword(BusinessError):
+    """Changing one's own data takes the current password. 403, not 401: whoever mistyped it stays logged in."""
+
+    status = 403
+    error_code = 'wrong-current-password'
+
+
 class NotAllowed(BusinessError):
     """Logged in, but not theirs to see or change."""
 

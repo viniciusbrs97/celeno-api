@@ -1,0 +1,114 @@
+"""The profile: each user changes their own name, email and password, always with the current password. A patient's
+name is their record's, which only their doctor changes."""
+import pytest
+from sqlalchemy import text
+
+from app.core import config
+from tests import conftest
+
+pytestmark = pytest.mark.anyio
+
+DOCTOR = {'name': 'Dra. Check', 'email': 'doctor@example.com', 'currentPassword': conftest.DOCTOR_PASSWORD,
+          'newPassword': None}
+
+
+async def edit(api, **changes):
+    return await api.put('/users/me', json={**DOCTOR, **changes})
+
+
+def identity_puts(kratos) -> list:
+    return [call for call in kratos.calls if call[0] == 'PUT' and call[1].startswith('/admin/identities/')]
+
+
+async def test_the_doctor_changes_her_name_without_touching_the_login(log_in_as, kratos, doctor):
+    api = log_in_as(doctor)
+    edited = await edit(api, name='Dra. Ana')
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['name'] == 'Dra. Ana'
+    assert identity_puts(kratos) == []
+    me = await api.get('/users/me')
+    assert me.status_code == 200 and me.json()['name'] == 'Dra. Ana'
+
+
+async def test_changing_the_email_and_password_keeps_her_logged_in(log_in_as, doctor):
+    api = log_in_as(doctor)
+    edited = await edit(api, email='Ana@Example.com', newPassword='nova-senha-1')
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['email'] == 'ana@example.com'
+    assert (await api.get('/users/me')).status_code == 200
+    api.cookies.clear()
+    assert (await api.post('/auth/login', json={'email': 'ana@example.com', 'password': 'nova-senha-1'})).status_code \
+        == 200
+    old = await api.post('/auth/login', json={'email': 'doctor@example.com', 'password': conftest.DOCTOR_PASSWORD})
+    assert old.status_code == 401
+
+
+async def test_the_other_sessions_end(log_in_as, kratos, doctor):
+    other_session = kratos.session_for(str(doctor.auth_id))
+    api = log_in_as(doctor)
+    assert (await edit(api, newPassword='nova-senha-1')).status_code == 200
+    api.cookies.clear()
+    api.cookies.set(config.SESSION_COOKIE, other_session)
+    assert (await api.get('/users/me')).status_code == 401
+
+
+async def test_the_check_session_is_closed_and_not_recorded(log_in_as, session, kratos, doctor):
+    api = log_in_as(doctor)
+    sessions = list(kratos.sessions.values()).count(str(doctor.auth_id))
+    accesses = await session.scalar(text('select count(*) from accesses'))
+    assert (await edit(api, name='Dra. Ana')).status_code == 200
+    assert list(kratos.sessions.values()).count(str(doctor.auth_id)) == sessions
+    assert await session.scalar(text('select count(*) from accesses')) == accesses
+
+
+async def test_a_wrong_current_password_changes_nothing(log_in_as, session, kratos, doctor):
+    answer = await edit(log_in_as(doctor), name='Dra. Ana', currentPassword='errada-123')
+    assert answer.status_code == 403
+    assert answer.json()['errorCode'] == 'wrong-current-password'
+    assert await session.scalar(text('select name from users')) == 'Dra. Check'
+    assert identity_puts(kratos) == []
+
+
+async def test_an_email_of_someone_else_is_refused(log_in_as, kratos, doctor, other_doctor):
+    answer = await edit(log_in_as(doctor), email='other@example.com')
+    assert answer.status_code == 409
+    assert answer.json()['errorCode'] == 'email-already-registered'
+    assert identity_puts(kratos) == []
+
+
+async def test_a_short_new_password_is_refused(log_in_as, doctor):
+    answer = await edit(log_in_as(doctor), newPassword='curta')
+    assert answer.status_code == 422
+    assert answer.json()['errorCode'] == 'invalid-password'
+
+
+async def test_the_patient_changes_their_email_and_the_record_follows(log_in_as, session, patient, patient_user):
+    edited = await log_in_as(patient_user).put('/users/me', json={
+        'name': 'Maria Souza', 'email': 'maria.nova@example.com', 'currentPassword': 'segredo123'})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['patientId'] == patient
+    assert await session.scalar(text('select email from patients')) == 'maria.nova@example.com'
+
+
+async def test_the_patient_cannot_change_their_name(log_in_as, session, patient_user):
+    answer = await log_in_as(patient_user).put('/users/me', json={
+        'name': 'Outra Pessoa', 'email': 'maria@example.com', 'currentPassword': 'segredo123'})
+    assert answer.status_code == 403
+    assert answer.json()['errorCode'] == 'not-allowed'
+    assert await session.scalar(text('select name from users where id = :id'), {'id': patient_user.id}) == \
+        'Maria Souza'
+
+
+async def test_the_same_email_in_capitals_is_not_a_change(log_in_as, kratos, doctor):
+    api = log_in_as(doctor)
+    assert (await edit(api, email='DOCTOR@Example.com')).status_code == 200
+    assert identity_puts(kratos) == []
+    assert (await api.get('/users/me')).status_code == 200
+
+
+async def test_a_provider_failure_mid_change_changes_nothing(log_in_as, session, kratos, doctor):
+    kratos.fail_on = ('PUT', '/admin/identities/')
+    answer = await edit(log_in_as(doctor), name='Dra. Ana', email='ana@example.com')
+    assert answer.status_code == 502
+    assert answer.json()['errorCode'] == 'auth-unavailable'
+    assert (await session.execute(text('select name, email from users'))).one() == ('Dra. Check', 'doctor@example.com')

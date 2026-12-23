@@ -122,10 +122,40 @@ class User:
 
     async def get_profile(self, session: AsyncSession) -> dict[str, Any]:
         """Who is logged in; a patient also gets the id of their record, where the front takes them."""
-        profile = dict(self.__user_dict or {})
+        return await self._profile(session, dict(self.__user_dict or {}))
+
+    async def edit_profile(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        """One's own name, email and password, always with the current password. A new email or password changes the
+        login, which ends every session, and comes back logged in again (not recorded: no one entered the system).
+        A patient's name is their record's, which their doctor changes; their new email goes to the record too.
+        {'user': the profile, 'token' and 'expires_at' of the new session, or None when the login did not change}."""
+        user = await self.factories.user.create_with_id(session, self.id)
+        await user.confirm_password(data['current_password'])
+        if self.role == 'patient' and data['name'] != user.name:
+            raise exceptions.NotAllowed("a patient's name is their record's: their doctor changes it")
+        email, new_password = data['email'].strip().lower(), data['new_password'] or None
+        password = new_password or data['current_password']
+        changes_login = email != user.email or new_password is not None
+        user.replace({'name': data['name']})
+        if changes_login:
+            await user.change_credentials(session, email, password)
+        else:
+            await user.save(session)
         if self.role == 'patient':
+            patient = await self.factories.patient.create_with_user_id(session, user.id)
+            patient.replace({'email': email})
+            await patient.save(session)
+        await session.commit()
+        token = expires_at = None
+        if changes_login:
+            await user.log_in(session, password)
+            token, expires_at = user.token, user.expires_at
+        return {'user': await self._profile(session, user.to_dict()), 'token': token, 'expires_at': expires_at}
+
+    async def _profile(self, session: AsyncSession, profile: dict[str, Any]) -> dict[str, Any]:
+        if profile.get('role') == 'patient':
             try:
-                profile['patient_id'] = (await self.factories.patient.create_with_user_id(session, self.id)).id
+                profile['patient_id'] = (await self.factories.patient.create_with_user_id(session, profile['id'])).id
             except exceptions.PatientNotFound:
                 profile['patient_id'] = None
         return profile

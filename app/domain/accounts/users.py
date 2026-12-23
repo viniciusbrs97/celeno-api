@@ -122,6 +122,15 @@ class UserEntity(base.BaseEntity):
             await self.log_out()
             raise exceptions.InvalidCredentials('wrong email or password') from exc
 
+    async def confirm_password(self, password: str) -> None:
+        """The password is this user's: a login in the provider, and the session it opened closed at once; raises
+        WrongCurrentPassword."""
+        try:
+            login = await self._authenticator.log_in(self.email, password)
+        except exceptions.InvalidCredentials as exc:
+            raise exceptions.WrongCurrentPassword('the current password does not match') from exc
+        await self._authenticator.log_out(login['token'])
+
     async def authenticate(self, session: AsyncSession) -> None:
         """Who the token says. No session, or a session without a user, is 401."""
         if not self.token:

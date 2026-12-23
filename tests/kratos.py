@@ -15,6 +15,7 @@ class FakeKratos:
         self.calls: list[tuple[str, str]] = []
         self.down = False
         self.next_id: str | None = None  # the id the next created identity gets
+        self.fail_on: tuple[str, str] | None = None  # (method, path start) answered with 500
 
     def add(self, email: str, password: str = 'segredo123', auth_id: str | None = None) -> str:
         self.identities[email] = {'id': auth_id or str(uuid.uuid4()), 'password': password}
@@ -30,6 +31,8 @@ class FakeKratos:
             raise httpx.ConnectError('connection refused', request=request)
         method, path = request.method, request.url.path
         self.calls.append((method, path))
+        if self.fail_on and method == self.fail_on[0] and path.startswith(self.fail_on[1]):
+            return httpx.Response(500, json={})
         body = json.loads(request.content) if request.content else {}
         token = request.headers.get('x-session-token')
         expires = '2030-01-01T00:00:00.123456789Z'
