@@ -1,11 +1,14 @@
+import hashlib
+import secrets
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import exceptions, models
+from app.core import config
 from app.domain import base
 from app.domain.clinic import follow_ups, pens
 
@@ -55,6 +58,15 @@ class PatientEntity(base.BaseEntity):
             raise exceptions.PatientNotFound(f'no patient for the user {user_id}')
         return cls.create_with_instance(instance)
 
+    @classmethod
+    async def create_with_invite(cls, session: AsyncSession, token: str) -> Self:
+        """The patient of a valid invite link; raises InviteNotFound (unknown, used, expired, or no email to log in
+        with anymore)."""
+        instance = await models.Patient.find_by_invite_hash(session, cls._hash(token))
+        if instance is None or instance.email is None or instance.invite_expires_at <= datetime.now(UTC):
+            raise exceptions.InviteNotFound()
+        return cls.create_with_instance(instance)
+
     @property
     def doctor_id(self) -> uuid.UUID:
         return self._doctor_id
@@ -74,6 +86,26 @@ class PatientEntity(base.BaseEntity):
     @property
     def height_m(self) -> Decimal:
         return self._height_m
+
+    @property
+    def first_name(self) -> str:
+        return self.name.split()[0]
+
+    def invite(self) -> dict[str, Any]:
+        """A new one-time link, replacing the one before; {'link', 'expires_at'}. Only the hash of the token is kept:
+        the link is shown once. Raises PatientEmailMissing."""
+        if not self.email:
+            raise exceptions.PatientEmailMissing("register the patient's email to invite them")
+        token = secrets.token_urlsafe(32)
+        self._invite_token_hash = self._hash(token)
+        self._invite_expires_at = datetime.now(UTC) + timedelta(days=config.INVITE_DAYS)
+        return {'link': f'{config.FRONT_URL}/convite/{token}', 'expires_at': self._invite_expires_at}
+
+    def accept(self, user_id: uuid.UUID) -> None:
+        """The patient consented and has their access: the link is used up."""
+        self._user_id = user_id
+        self._consented_at = datetime.now(UTC)
+        self._invite_token_hash = self._invite_expires_at = None
 
     def check_reader(self, user_id: uuid.UUID | None) -> None:
         """Their doctor or themselves; raises NotAllowed."""
@@ -135,6 +167,10 @@ class PatientEntity(base.BaseEntity):
     @staticmethod
     async def _pen(session: AsyncSession, pen_id: int | None) -> pens.PenEntity | None:
         return None if pen_id is None else await pens.PenEntity.create_with_id(session, pen_id)
+
+    @staticmethod
+    def _hash(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
 
     @staticmethod
     def _lower(email: str | None) -> str | None:

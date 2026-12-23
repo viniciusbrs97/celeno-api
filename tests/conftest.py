@@ -91,6 +91,7 @@ def log_in_as(anonymous_client, kratos):
     """log_in_as(user): the client carries the cookie of a session of that user, and the doctor of `client` is gone."""
     def log_in(user: models.User) -> httpx.AsyncClient:
         main.app.dependency_overrides.pop(dependencies.get_me, None)
+        anonymous_client.cookies.clear()
         anonymous_client.cookies.set(config.SESSION_COOKIE, kratos.session_for(str(user.auth_id)))
         return anonymous_client
     return log_in

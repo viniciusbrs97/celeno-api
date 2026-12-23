@@ -83,6 +83,29 @@ class User:
         except exceptions.AuthUnavailable:
             logger.warning('could not create the local user: the identity provider is unavailable', exc_info=True)
 
+    async def get_invite(self, session: AsyncSession, token: str) -> dict[str, Any]:
+        """Only the first name: the link may have been forwarded to someone else."""
+        patient = await self.factories.patient.create_with_invite(session, token)
+        return {'first_name': patient.first_name}
+
+    async def accept_invite(self, session: AsyncSession, token: str, password: str) -> dict[str, Any]:
+        """The patient consents and sets a password, and comes back logged in. The first time creates their access;
+        a new link changes the password and the email of the access they have."""
+        patient = await self.factories.patient.create_with_invite(session, token)
+        if patient.user_id is None:
+            user = await self.factories.user.create(
+                session, {'name': patient.name, 'email': patient.email, 'role': 'patient'})
+            async with user.signing_up(session, password):
+                patient.accept(user.id)
+                await patient.save(session)
+        else:
+            user = await self.factories.user.create_with_id(session, patient.user_id)
+            await user.change_credentials(session, patient.email, password)
+            patient.accept(user.id)
+            await patient.save(session)
+            await session.commit()
+        return await self.log_in(session, user.email, password)
+
     async def log_in(self, session: AsyncSession, email: str, password: str) -> dict[str, Any]:
         user = await self.factories.user.create(session, {'email': email})
         await user.log_in(session, password)
@@ -132,9 +155,28 @@ class User:
         return patient.to_dict()
 
     async def delete_patient(self, session: AsyncSession, patient_id: int, confirmed: bool) -> None:
+        """Everything of theirs, their access included (LGPD erasure)."""
         patient = await self._patient_to_write(session, patient_id)
         await patient.delete_with_everything(session, confirmed)
+        if patient.user_id is not None:
+            user = await self.factories.user.create_with_id(session, patient.user_id)
+            await user.delete_with_identity(session)
         await session.commit()
+
+    async def invite_patient(self, session: AsyncSession, patient_id: int) -> dict[str, Any]:
+        """A one-time link for the doctor to send. One email is one access: refused when the patient's email is
+        someone else's."""
+        patient = await self._patient_to_write(session, patient_id)
+        invite = patient.invite()
+        try:
+            owner = await self.factories.user.create_with_email(session, patient.email)
+        except exceptions.UserNotFound:
+            owner = None
+        if owner is not None and owner.id != patient.user_id:
+            raise exceptions.EmailAlreadyRegistered(f'{patient.email} is already registered')
+        await patient.save(session)
+        await session.commit()
+        return invite
 
     # The follow-ups of a patient, each with the BMI.
 

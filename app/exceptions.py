@@ -87,6 +87,23 @@ class FollowUpDateInFuture(BusinessError):
     error_code = 'follow-up-date-in-future'
 
 
+class PatientEmailMissing(BusinessError):
+    """An invite needs the email the patient will log in with."""
+
+    status = 422
+    error_code = 'patient-email-missing'
+
+
+class InviteNotFound(BusinessError):
+    """Unknown, used or expired: always the same answer."""
+
+    status = 404
+    error_code = 'invite-not-found'
+
+    def __init__(self):
+        super().__init__('this link is not valid anymore')
+
+
 class DeletionNeedsConfirmation(BusinessError):
     """Deleting a patient takes all their data along: it happens only once confirmed."""
 

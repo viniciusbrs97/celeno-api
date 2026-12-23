@@ -33,6 +33,21 @@ class UserEntity(base.BaseEntity):
         self._expires_at: datetime | None = None
 
     @classmethod
+    async def create_with_id(cls, session: AsyncSession, id: uuid.UUID) -> Self:
+        instance = await models.User.find_by_id(session, id)
+        if instance is None:
+            raise exceptions.UserNotFound(f'user {id} not found')
+        return cls.create_with_instance(instance)
+
+    @classmethod
+    async def create_with_email(cls, session: AsyncSession, email: str) -> Self:
+        """Ignoring case; raises UserNotFound."""
+        instance = await models.User.find_by_email(session, email)
+        if instance is None:
+            raise exceptions.UserNotFound(f'no user with {email}')
+        return cls.create_with_instance(instance)
+
+    @classmethod
     async def create_with_auth_id(cls, session: AsyncSession, auth_id: str) -> Self:
         instance = await models.User.find_by_auth_id(session, uuid.UUID(auth_id))
         if instance is None:
@@ -81,6 +96,21 @@ class UserEntity(base.BaseEntity):
             await session.rollback()
             await self._forget_identity()
             raise
+
+    async def change_credentials(self, session: AsyncSession, email: str, password: str) -> None:
+        """A new email and password: first in the provider, then the email here. Nothing changes if the email is
+        someone else's."""
+        self._email = email.strip().lower()
+        await self._check(session)
+        await self._authenticator.set_credentials(str(self._auth_id), self.email, password)
+        await self.save(session)
+
+    async def delete_with_identity(self, session: AsyncSession) -> None:
+        """The user here, committed, then the identity in the provider: an identity left behind cannot log in without
+        a user, and goes to the log to be deleted by hand."""
+        await self.delete(session)
+        await session.commit()
+        await self._forget_identity()
 
     async def log_in(self, session: AsyncSession, password: str) -> None:
         login = await self._authenticator.log_in(self.email, password)

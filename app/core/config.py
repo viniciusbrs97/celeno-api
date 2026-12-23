@@ -12,6 +12,9 @@ SERVICE_TOKEN = os.environ['SERVICE_TOKEN']
 SESSION_COOKIE = 'celeno_session'
 SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'true') != 'false'
 SESSION_SECONDS = 8 * 60 * 60
+# The front, where an invite link takes the patient; and how long the link lasts.
+FRONT_URL = os.environ.get('FRONT_URL', 'http://localhost:8099')
+INVITE_DAYS = 7
 # /docs and /openapi.json tell how everything works inside: for development only.
 SHOW_DOCS = os.environ.get('SHOW_DOCS', 'false') == 'true'
 # Front origins allowed to call the API with the session cookie, comma separated.

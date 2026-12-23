@@ -47,5 +47,10 @@ class Patient(base.TimestampMixin, base.Base):
         return (await session.scalars(stmt)).all()
 
     @classmethod
+    async def find_by_invite_hash(cls, session: AsyncSession, invite_token_hash: str) -> Self | None:
+        stmt = select(cls).where(cls.invite_token_hash == invite_token_hash).options(selectinload(cls.doctor))
+        return await session.scalar(stmt)
+
+    @classmethod
     async def find_by_user(cls, session: AsyncSession, user_id: uuid.UUID) -> Self | None:
         return await session.scalar(select(cls).where(cls.user_id == user_id).options(selectinload(cls.doctor)))
