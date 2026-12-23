@@ -44,6 +44,10 @@ class ClinicService(Service):
         return cls.domain.medications.MedicationEntity
 
     @classmethod
+    def get_a_disease_factory(cls):
+        return cls.domain.diseases.DiseaseEntity
+
+    @classmethod
     def get_a_follow_up_factory(cls):
         return cls.domain.follow_ups.FollowUpEntity
 

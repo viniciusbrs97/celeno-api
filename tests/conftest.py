@@ -18,7 +18,7 @@ from tests import kratos as fake
 if not config.DATABASE_URL.rsplit('/', 1)[-1].endswith('_test'):
     raise pytest.UsageError(f'DATABASE_URL must point to a *_test database, got {config.DATABASE_URL!r}')
 
-TABLES = 'accesses, follow_ups, medications, patients, users'
+TABLES = 'accesses, diseases, follow_ups, medications, patients, users'
 DOCTOR_PASSWORD = 'segredo123'
 
 

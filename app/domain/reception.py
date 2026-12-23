@@ -34,6 +34,10 @@ class Factories:
         return services.ClinicService.get_a_medication_factory()
 
     @property
+    def disease(self):
+        return services.ClinicService.get_a_disease_factory()
+
+    @property
     def follow_up(self):
         return services.ClinicService.get_a_follow_up_factory()
 
@@ -290,6 +294,33 @@ class User:
         self._check_doctor()
         medication = await self.factories.medication.create_with_id(session, medication_id)
         await medication.delete(session)
+        await session.commit()
+
+    # The doctor's list of diseases.
+
+    async def list_diseases(self, session: AsyncSession) -> list[dict[str, Any]]:
+        self._check_doctor()
+        return [disease.to_dict() for disease in await self.factories.disease.create_all(session)]
+
+    async def register_disease(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        self._check_doctor()
+        disease = await self.factories.disease.create(session, data)
+        await disease.save(session)
+        await session.commit()
+        return disease.to_dict()
+
+    async def edit_disease(self, session: AsyncSession, disease_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        self._check_doctor()
+        disease = await self.factories.disease.create_with_id(session, disease_id)
+        disease.replace(data)
+        await disease.save(session)
+        await session.commit()
+        return disease.to_dict()
+
+    async def delete_disease(self, session: AsyncSession, disease_id: int) -> None:
+        self._check_doctor()
+        disease = await self.factories.disease.create_with_id(session, disease_id)
+        await disease.delete(session)
         await session.commit()
 
     async def _patient_to_write(self, session: AsyncSession, patient_id: int) -> Any:

@@ -79,6 +79,30 @@ class InvalidMedication(BusinessError):
     error_code = 'invalid-medication'
 
 
+class DiseaseNotFound(BusinessError):
+    status = 404
+    error_code = 'disease-not-found'
+
+
+class InvalidCid(BusinessError):
+    """Not like the ICD-10: a letter and two digits, maybe a dot and one or two more (E66, K76.0)."""
+
+    status = 422
+    error_code = 'invalid-cid'
+
+
+class CidTaken(BusinessError):
+    status = 409
+    error_code = 'cid-taken'
+
+
+class DiseaseNameTaken(BusinessError):
+    """The same name, ignoring case."""
+
+    status = 409
+    error_code = 'disease-name-taken'
+
+
 class NotAPen(BusinessError):
     """A follow-up picks a pen, not a general medication."""
 
