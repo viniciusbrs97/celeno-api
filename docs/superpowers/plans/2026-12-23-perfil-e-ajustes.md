@@ -278,6 +278,10 @@ senha mostram o que se digita, e as telas se leem no celular.
 
 ### Task 5: "Celeno" com a especialidade e o nome da médica no cabeçalho
 
+> **Corrigida depois da revisão:** o usuário esclareceu que "Medicina de Família" é um slogan fixo, e que depois do
+> ponto vem o tratamento e o primeiro nome da médica. A especialidade, a coluna e a migração 0002 saíram. Ver
+> "Marca no cabeçalho" no spec.
+
 **Files:**
 - Create: `migrations/versions/0002_user_specialty.py`
 - Modify (API):

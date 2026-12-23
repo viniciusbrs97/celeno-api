@@ -19,18 +19,16 @@ class UserEntity(base.BaseEntity):
     user is an identity (auth_id). `reception.User` is who is using the system now."""
 
     repository = models.User
-    columns = ('auth_id', 'name', 'email', 'role', 'specialty')
+    columns = ('auth_id', 'name', 'email', 'role')
     hidden_fields = frozenset({'auth_id', 'created_at', 'updated_at'})
 
     def __init__(self, email: str | None = None, name: str | None = None, auth_id: uuid.UUID | None = None,
-                 role: str = 'patient', specialty: str | None = None, token: str | None = None,
-                 instance: models.User | None = None):
+                 role: str = 'patient', token: str | None = None, instance: models.User | None = None):
         super().__init__(instance)
         self._email = None if email is None else email.strip().lower()
         self._name = name
         self._auth_id = auth_id
         self._role = role
-        self._specialty = specialty
         self._token = token
         self._expires_at: datetime | None = None
 

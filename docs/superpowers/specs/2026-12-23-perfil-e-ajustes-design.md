@@ -94,16 +94,13 @@ Celeno
 Medicina de Família · Dra. Fabíola
 ```
 
-"O bullet ali é o perfil do médico que configura": a segunda linha sai do perfil da médica.
-
-- A médica ganha no perfil o campo **Especialidade**, opcional, até 120 caracteres.
-- A linha é "Especialidade · Nome". Sem especialidade, fica só o nome.
-- O paciente vê a linha da médica dele. Ele não tem especialidade, e mandar uma dá `403 not-allowed`.
-- O `GET /users/me` ganha `specialty`. Para o paciente, também `doctor: { name, specialty }`.
-- A linha fica no cabeçalho de todas as páginas logadas.
-
-Decisão minha: a especialidade é configurável, não fixa em "Medicina de Família". A frase fala do perfil, e outra
-médica pode usar o sistema depois.
+- **"Medicina de Família" é o slogan:** fixo, debaixo de "Celeno". Também aparece no login, sem a médica.
+- **Depois do ponto, "o primeiro nome da doutora ou do doutor"**, tirado do nome no perfil: o tratamento ("Dra." ou
+  "Dr.", se a médica o escreveu no nome) e o primeiro nome. "Dra. Fabíola Souza" vira "Dra. Fabíola"; "Fabíola Souza"
+  vira "Fabíola".
+- **O paciente vê a médica dele:** o `GET /users/me` do paciente ganha `doctorName`.
+- **Sem coluna nova:** a primeira versão tinha uma especialidade configurável (users.specialty, migração 0002). Foi
+  um engano meu e saiu antes do merge, junto com a migração.
 
 ## Fica com quem constrói
 

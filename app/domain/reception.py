@@ -122,7 +122,8 @@ class User:
         await user.log_out()
 
     async def get_profile(self, session: AsyncSession) -> dict[str, Any]:
-        """Who is logged in; a patient also gets the id of their record, where the front takes them."""
+        """Who is logged in; a patient also gets the id of their record, where the front takes them, and their doctor's
+        name, for the line under the brand."""
         return await self._profile(session, dict(self.__user_dict or {}))
 
     async def edit_profile(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
@@ -132,15 +133,12 @@ class User:
         {'user': the profile, 'token' and 'expires_at' of the new session, or None when the login did not change}."""
         user = await self.factories.user.create_with_id(session, self.id)
         await user.confirm_password(data['current_password'])
-        specialty = (data.get('specialty') or '').strip() or None
         if self.role == 'patient' and data['name'] != user.name:
             raise exceptions.NotAllowed("a patient's name is their record's: their doctor changes it")
-        if self.role == 'patient' and specialty:
-            raise exceptions.NotAllowed('only a doctor has a specialty')
         email, new_password = data['email'].strip().lower(), data['new_password'] or None
         password = new_password or data['current_password']
         changes_login = email != user.email or new_password is not None
-        user.replace({'name': data['name'], 'specialty': specialty})
+        user.replace({'name': data['name']})
         async with contextlib.AsyncExitStack() as saving:
             if changes_login:
                 await saving.enter_async_context(
@@ -165,9 +163,9 @@ class User:
         if profile.get('role') == 'patient':
             try:
                 patient = await self.factories.patient.create_with_user_id(session, profile['id'])
-                profile['patient_id'], profile['doctor'] = patient.id, patient.doctor
+                profile['patient_id'], profile['doctor_name'] = patient.id, patient.doctor_name
             except exceptions.PatientNotFound:
-                profile['patient_id'], profile['doctor'] = None, None
+                profile['patient_id'], profile['doctor_name'] = None, None
         return profile
 
     async def list_accesses(self, session: AsyncSession) -> list[dict[str, Any]]:
