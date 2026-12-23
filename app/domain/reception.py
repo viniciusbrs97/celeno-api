@@ -30,8 +30,8 @@ class Factories:
         return services.ClinicService.get_a_patient_factory()
 
     @property
-    def pen(self):
-        return services.ClinicService.get_a_pen_factory()
+    def medication(self):
+        return services.ClinicService.get_a_medication_factory()
 
     @property
     def follow_up(self):
@@ -265,31 +265,31 @@ class User:
         await follow_up.delete(session)
         await session.commit()
 
-    # The doctor's catalog of pens.
+    # The doctor's list of medications: pens and general ones.
 
-    async def list_pens(self, session: AsyncSession) -> list[dict[str, Any]]:
+    async def list_medications(self, session: AsyncSession) -> list[dict[str, Any]]:
         self._check_doctor()
-        return [pen.to_dict() for pen in await self.factories.pen.create_all(session)]
+        return [medication.to_dict() for medication in await self.factories.medication.create_all(session)]
 
-    async def register_pen(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+    async def register_medication(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
         self._check_doctor()
-        pen = await self.factories.pen.create(session, data)
-        await pen.save(session)
+        medication = await self.factories.medication.create(session, data)
+        await medication.save(session)
         await session.commit()
-        return pen.to_dict()
+        return medication.to_dict()
 
-    async def edit_pen(self, session: AsyncSession, pen_id: int, data: dict[str, Any]) -> dict[str, Any]:
+    async def edit_medication(self, session: AsyncSession, medication_id: int, data: dict[str, Any]) -> dict[str, Any]:
         self._check_doctor()
-        pen = await self.factories.pen.create_with_id(session, pen_id)
-        pen.replace(data)
-        await pen.save(session)
+        medication = await self.factories.medication.create_with_id(session, medication_id)
+        medication.replace(data)
+        await medication.save(session)
         await session.commit()
-        return pen.to_dict()
+        return medication.to_dict()
 
-    async def delete_pen(self, session: AsyncSession, pen_id: int) -> None:
+    async def delete_medication(self, session: AsyncSession, medication_id: int) -> None:
         self._check_doctor()
-        pen = await self.factories.pen.create_with_id(session, pen_id)
-        await pen.delete(session)
+        medication = await self.factories.medication.create_with_id(session, medication_id)
+        await medication.delete(session)
         await session.commit()
 
     async def _patient_to_write(self, session: AsyncSession, patient_id: int) -> Any:

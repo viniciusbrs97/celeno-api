@@ -40,8 +40,8 @@ class ClinicService(Service):
         return cls.domain.patients.PatientEntity
 
     @classmethod
-    def get_a_pen_factory(cls):
-        return cls.domain.pens.PenEntity
+    def get_a_medication_factory(cls):
+        return cls.domain.medications.MedicationEntity
 
     @classmethod
     def get_a_follow_up_factory(cls):

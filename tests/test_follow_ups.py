@@ -28,7 +28,7 @@ async def test_a_follow_up_comes_back_with_the_bmi(client, patient):
 async def test_the_pen_and_dose_are_copied_from_the_catalog(client, patient, pen):
     created = (await add(client, patient, penId=pen, doseMg=0.5)).json()
     assert created['penBrand'] == 'Ozempic' and created['penDoseMg'] == 0.5
-    assert (await client.delete(f'/pens/{pen}')).status_code == 204
+    assert (await client.delete(f'/medications/{pen}')).status_code == 204
     kept = (await client.get(f'/patients/{patient}/follow-ups')).json()[0]
     assert kept['penBrand'] == 'Ozempic' and kept['penDoseMg'] == 0.5
 
@@ -37,6 +37,15 @@ async def test_a_dose_the_pen_does_not_have_is_refused(client, patient, pen):
     answer = await add(client, patient, penId=pen, doseMg=2)
     assert answer.status_code == 422
     assert answer.json()['errorCode'] == 'pen-dose-not-found'
+
+
+async def test_a_follow_up_takes_only_a_pen(client, patient):
+    rybelsus = (await client.post('/medications', json={'category': 'general', 'name': 'Rybelsus',
+                                                         'route': 'oral_tablets', 'unit': 'mg',
+                                                         'concentrations': [3]})).json()['id']
+    answer = await add(client, patient, penId=rybelsus, doseMg=3)
+    assert answer.status_code == 422
+    assert answer.json()['errorCode'] == 'not-a-pen'
 
 
 async def test_pen_and_dose_come_together(client, patient, pen):
@@ -101,11 +110,11 @@ async def test_deleting_the_patient_takes_the_follow_ups(client, session, patien
 async def test_an_edit_without_the_pen_keeps_the_one_saved(client, patient, pen):
     """The pen lost that dose, or left the catalog: fixing the weight keeps what the visit had."""
     follow_up = (await add(client, patient, penId=pen, doseMg=0.5)).json()['id']
-    assert (await client.put(f'/pens/{pen}', json={'brand': 'Ozempic', 'dosesMg': [1]})).status_code == 200
+    assert (await client.put(f'/medications/{pen}', json={'category': 'pen', 'name': 'Ozempic', 'concentrations': [1]})).status_code == 200
     edited = await client.put(f'/follow-ups/{follow_up}', json={**VISIT, 'weightKg': 97.5})
     assert edited.status_code == 200, edited.text
     assert edited.json()['penBrand'] == 'Ozempic' and edited.json()['penDoseMg'] == 0.5
-    assert (await client.delete(f'/pens/{pen}')).status_code == 204
+    assert (await client.delete(f'/medications/{pen}')).status_code == 204
     edited = await client.put(f'/follow-ups/{follow_up}', json={**VISIT, 'weightKg': 97})
     assert edited.json()['weightKg'] == 97 and edited.json()['penBrand'] == 'Ozempic'
     assert edited.json()['penDoseMg'] == 0.5

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import exceptions, models
 from app.core import config
 from app.domain import base
-from app.domain.clinic import pens
+from app.domain.clinic import medications
 
 
 class FollowUpEntity(base.BaseEntity):
@@ -48,13 +48,16 @@ class FollowUpEntity(base.BaseEntity):
     def weight_kg(self) -> Decimal:
         return self._weight_kg
 
-    def choose_pen(self, pen: pens.PenEntity | None, dose_mg: Decimal | None) -> None:
-        """Copies the brand and the dose, once the pen says it comes in that dose; None clears both."""
+    def choose_pen(self, pen: medications.MedicationEntity | None, dose_mg: Decimal | None) -> None:
+        """Copies the name and the dose, once the pen says it comes in that dose; None clears both. Raises NotAPen
+        for a general medication."""
         if pen is None:
             self._pen_brand = self._pen_dose_mg = None
             return
+        if not pen.is_pen:
+            raise exceptions.NotAPen(f'{pen.name} is not a pen')
         pen.check_dose(dose_mg)
-        self._pen_brand, self._pen_dose_mg = pen.brand, dose_mg
+        self._pen_brand, self._pen_dose_mg = pen.name, dose_mg
 
     async def save(self, session: AsyncSession) -> None:
         try:

@@ -5,7 +5,7 @@ from typing import Self
 from pydantic import Field as Constraint
 from pydantic import model_validator
 
-from app.schemas import base, pen
+from app.schemas import base, medication
 
 
 class FollowUpInput(base.CamelInput):
@@ -13,7 +13,7 @@ class FollowUpInput(base.CamelInput):
     weight_kg: Decimal = Constraint(ge=20, le=400, decimal_places=1)
     # A pen of the catalog and one of its doses, both or neither.
     pen_id: int | None = None
-    dose_mg: pen.DOSE_MG | None = None
+    dose_mg: medication.CONCENTRATION | None = None  # one the pen comes in: the domain checks it
 
     @model_validator(mode='after')
     def pen_with_its_dose(self) -> Self:

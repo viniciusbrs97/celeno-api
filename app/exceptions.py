@@ -60,14 +60,30 @@ class PatientNotFound(BusinessError):
     error_code = 'patient-not-found'
 
 
-class PenNotFound(BusinessError):
+class MedicationNotFound(BusinessError):
     status = 404
-    error_code = 'pen-not-found'
+    error_code = 'medication-not-found'
 
 
-class PenBrandTaken(BusinessError):
+class MedicationTaken(BusinessError):
+    """The same name, ignoring case, and the same route."""
+
     status = 409
-    error_code = 'pen-brand-taken'
+    error_code = 'medication-taken'
+
+
+class InvalidMedication(BusinessError):
+    """A pen without a dose or over 50 mg, a general medication without its route, concentrations without a unit."""
+
+    status = 422
+    error_code = 'invalid-medication'
+
+
+class NotAPen(BusinessError):
+    """A follow-up picks a pen, not a general medication."""
+
+    status = 422
+    error_code = 'not-a-pen'
 
 
 class PenDoseNotFound(BusinessError):

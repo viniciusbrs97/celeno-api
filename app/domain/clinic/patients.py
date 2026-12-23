@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import exceptions, models
 from app.core import config
 from app.domain import base
-from app.domain.clinic import follow_ups, pens
+from app.domain.clinic import follow_ups, medications
 
 
 class PatientEntity(base.BaseEntity):
@@ -171,8 +171,8 @@ class PatientEntity(base.BaseEntity):
         return follow_up.to_dict() | {'bmi': self.bmi_for(follow_up.weight_kg)}
 
     @staticmethod
-    async def _pen(session: AsyncSession, pen_id: int | None) -> pens.PenEntity | None:
-        return None if pen_id is None else await pens.PenEntity.create_with_id(session, pen_id)
+    async def _pen(session: AsyncSession, pen_id: int | None) -> medications.MedicationEntity | None:
+        return None if pen_id is None else await medications.MedicationEntity.create_with_id(session, pen_id)
 
     @staticmethod
     def _hash(token: str) -> str:
