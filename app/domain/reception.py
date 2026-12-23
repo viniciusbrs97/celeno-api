@@ -46,19 +46,24 @@ class User:
         """Who did it, in what is recorded; None for the system."""
         return (self.__user_dict or {}).get('id')
 
+    @property
+    def role(self) -> str | None:
+        """'doctor' or 'patient'; None for a visitor or the system."""
+        return (self.__user_dict or {}).get('role')
+
     # What a visitor (no session yet) can do.
 
-    async def sign_up(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
-        """A visitor becomes a user. ponytail: open sign-up; an invitation or contract check goes here."""
-        user = await self.factories.user.create(session, {'name': data['name'], 'email': data['email']})
-        await user.sign_up(session, data['password'])
+    async def create_doctor(self, session: AsyncSession, name: str, email: str, password: str) -> dict[str, Any]:
+        """The doctor's account, made by our command: there is no open sign-up."""
+        user = await self.factories.user.create(session, {'name': name, 'email': email, 'role': 'doctor'})
+        await user.sign_up(session, password)
         return user.to_dict()
 
     async def create_local_user(self, session: AsyncSession, email: str, password: str) -> None:
-        """The first access of a local install: signed up like anyone, named after its email, unless the email is
-        already registered. The identity provider down is a warning: the next start tries again."""
+        """The first access of a local install: a doctor named after her email, unless the email is already
+        registered. The identity provider down is a warning: the next start tries again."""
         name = email.strip().lower().split('@')[0]
-        user = await self.factories.user.create(session, {'name': name, 'email': email})
+        user = await self.factories.user.create(session, {'name': name, 'email': email, 'role': 'doctor'})
         try:
             await user.sign_up(session, password)
         except exceptions.EmailAlreadyRegistered:

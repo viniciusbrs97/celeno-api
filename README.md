@@ -9,6 +9,20 @@ FastAPI + SQLAlchemy 2 async + asyncpg + Alembic, Python 3.13 com uv. O guia da 
 
 ## Subir
 
+O login é do [Ory Kratos](https://www.ory.sh/docs/kratos) v1.3.1, com banco próprio (`celeno_kratos`). A
+configuração está em `kratos/` e o binário fica em `bin/`, fora do git: baixe o
+`kratos_1.3.1-linux_64bit.tar.gz` das releases do GitHub e extraia o `kratos` em `bin/`. Ele escuta em
+`127.0.0.1`: o público na 4443 e o admin na 4444.
+
+```bash
+createdb celeno_kratos
+cp kratos/.env.example kratos/.env   # ajuste o DSN e gere os segredos
+(set -a; . kratos/.env; set +a; ./bin/kratos migrate sql -e --yes -c kratos/kratos.yml)
+(set -a; . kratos/.env; set +a; ./bin/kratos serve -c kratos/kratos.yml --dev)   # deixe rodando
+```
+
+A API, em outro terminal:
+
 ```bash
 uv sync
 cp .env.example .env            # ajuste DATABASE_URL e gere o SERVICE_TOKEN
@@ -17,8 +31,15 @@ uv run --env-file .env alembic upgrade head
 uv run --env-file .env uvicorn app.main:app --reload   # 127.0.0.1:8000, /docs
 ```
 
-Com `ENVIRONMENT=local` e `LOCAL_USER_EMAIL`/`LOCAL_USER_PWD` no `.env`, o primeiro start já cria esse
-usuário: dá para logar no front na hora.
+Não há cadastro aberto. A conta da médica nasce por um comando, que pede a senha (8 caracteres ou mais) no
+terminal:
+
+```bash
+uv run --env-file .env python -m app.cli create-doctor --name "Dra. Fulana" --email fulana@example.com
+```
+
+Com `ENVIRONMENT=local` e `LOCAL_USER_EMAIL`/`LOCAL_USER_PWD` no `.env`, o primeiro start já cria essa
+médica: dá para logar no front na hora.
 
 ## Testar
 
@@ -29,6 +50,9 @@ uv run --env-file .env.test pytest
 ```
 
 O conftest recusa um `DATABASE_URL` que não termine em `_test`, porque a suíte limpa as tabelas.
+
+Os testes falam com um Kratos falso (`tests/kratos.py`), no transporte do httpx. Só o
+`test_kratos_integration.py` fala com o de verdade, e é pulado quando ele não está no ar.
 
 Três arquivos de teste não encostam no banco e valem por si: `test_architecture.py` (as regras de camada
 da seção 3.2 do CLAUDE.MD, lidas no AST), `test_exceptions.py` (todo erro declara código e status, sem
@@ -63,9 +87,6 @@ Um erro de negócio pelo caminho (`CustomerCodeTaken`, `StateNotFound`) vira
 
 ## O que foi deixado de fora de propósito
 
-- **Provedor de identidade de verdade.** `infrastructure/auth.py` guarda identidades e sessões no
-  processo: reinício desloga todo mundo e dois workers não compartilham sessão. Trocar por Ory Kratos,
-  Auth0 ou Cognito é reescrever só essa classe, virando uma `BaseConnection`.
 - **Redis, fila (RQ), storage (pasta/S3) e geoprocessamento**, que o no-prumo-api tem. Entram em
   `infrastructure/` quando o primeiro caso de uso precisar.
 - **Paginação** nas listagens (`models/base.py`, `find_all`), marcada com `ponytail:`.

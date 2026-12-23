@@ -1,4 +1,5 @@
 import uuid
+from functools import partial
 
 import httpx
 import pytest
@@ -10,13 +11,14 @@ from app import main, models
 from app.api import dependencies
 from app.core import config, database
 from app.domain import accounts, reception
-from app.infrastructure import auth
+from tests import kratos as fake
 
 # The suite wipes tables: never let it near a real database.
 if not config.DATABASE_URL.rsplit('/', 1)[-1].endswith('_test'):
     raise pytest.UsageError(f'DATABASE_URL must point to a *_test database, got {config.DATABASE_URL!r}')
 
 TABLES = 'users'
+DOCTOR_PASSWORD = 'segredo123'
 
 
 @pytest.fixture
@@ -25,11 +27,14 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture(autouse=True)
-def clean_identities():
-    """The identity provider keeps its identities and sessions in this process (infrastructure/auth.py)."""
-    yield
-    auth.Authentication._identities.clear()
-    auth.Authentication._sessions.clear()
+def kratos(request, monkeypatch) -> fake.FakeKratos | None:
+    """Every call to the identity provider reaches a fake of it, except in the tests marked real_kratos."""
+    if request.node.get_closest_marker('real_kratos'):
+        return None
+    kratos = fake.FakeKratos()
+    # The ASGI test client passes its own transport, which wins over this default.
+    monkeypatch.setattr(httpx, 'AsyncClient', partial(httpx.AsyncClient, transport=httpx.MockTransport(kratos.answer)))
+    return kratos
 
 
 @pytest.fixture
@@ -63,17 +68,29 @@ async def anonymous_client(sessions):
 
 
 @pytest.fixture
-async def user(session) -> models.User:
-    user = models.User(auth_id=uuid.uuid4(), name='Check', email='check@example.com')
-    session.add(user)
+async def doctor(session, kratos) -> models.User:
+    """The doctor, with her identity in the fake provider (password DOCTOR_PASSWORD)."""
+    auth_id = kratos.add('doctor@example.com', DOCTOR_PASSWORD)
+    doctor = models.User(auth_id=uuid.UUID(auth_id), name='Dra. Check', email='doctor@example.com', role='doctor')
+    session.add(doctor)
     await session.commit()
-    return user
+    return doctor
 
 
 @pytest.fixture
-async def client(anonymous_client, user):
-    """The API with `user` logged in, without going through the identity provider."""
-    profile = accounts.users.UserEntity.create_with_instance(user).to_dict()
+async def client(anonymous_client, doctor):
+    """The API with the doctor logged in, without going through the identity provider."""
+    profile = accounts.users.UserEntity.create_with_instance(doctor).to_dict()
     main.app.dependency_overrides[dependencies.get_me] = lambda: reception.User.create(profile)
     return anonymous_client
+
+
+@pytest.fixture
+def log_in_as(anonymous_client, kratos):
+    """log_in_as(user): the client carries the cookie of a session of that user, and the doctor of `client` is gone."""
+    def log_in(user: models.User) -> httpx.AsyncClient:
+        main.app.dependency_overrides.pop(dependencies.get_me, None)
+        anonymous_client.cookies.set(config.SESSION_COOKIE, kratos.session_for(str(user.auth_id)))
+        return anonymous_client
+    return log_in
 

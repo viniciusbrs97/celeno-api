@@ -1,5 +1,7 @@
+import contextlib
 import logging
 import uuid
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any, Self
 
@@ -17,15 +19,16 @@ class UserEntity(base.BaseEntity):
     user is an identity (auth_id). `reception.User` is who is using the system now."""
 
     repository = models.User
-    columns = ('auth_id', 'name', 'email')
+    columns = ('auth_id', 'name', 'email', 'role')
     hidden_fields = frozenset({'auth_id', 'created_at', 'updated_at'})
 
     def __init__(self, email: str | None = None, name: str | None = None, auth_id: uuid.UUID | None = None,
-                 token: str | None = None, instance: models.User | None = None):
+                 role: str = 'patient', token: str | None = None, instance: models.User | None = None):
         super().__init__(instance)
         self._email = None if email is None else email.strip().lower()
         self._name = name
         self._auth_id = auth_id
+        self._role = role
         self._token = token
         self._expires_at: datetime | None = None
 
@@ -60,11 +63,18 @@ class UserEntity(base.BaseEntity):
             raise exceptions.EmailAlreadyRegistered(f'{self.email} is already registered') from exc
 
     async def sign_up(self, session: AsyncSession, password: str) -> None:
-        """The identity in the provider and the user here, all or none."""
+        async with self.signing_up(session, password):
+            pass
+
+    @contextlib.asynccontextmanager
+    async def signing_up(self, session: AsyncSession, password: str) -> AsyncIterator[None]:
+        """The identity in the provider and the user here, all or none: what the block saves goes in the same commit.
+        """
         await self._check(session)
         self._auth_id = uuid.UUID(await self._authenticator.create_identity(self.email, password))
         try:
             await self.save(session)
+            yield
             await session.commit()
         except Exception:
             # The identity exists but our user does not: delete it, or the email stays taken in the provider.

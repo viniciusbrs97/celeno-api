@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Index, String, func, select, text
+from sqlalchemy import CheckConstraint, Index, String, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,12 +14,16 @@ class User(base.TimestampMixin, base.Base):
 
     __tablename__ = 'users'
     # Email is unique ignoring case.
-    __table_args__ = (Index('uq_users_email', text('lower(email)'), unique=True),)
+    __table_args__ = (
+        Index('uq_users_email', text('lower(email)'), unique=True),
+        CheckConstraint("role IN ('doctor', 'patient')", name='ck_users_role'),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     auth_id: Mapped[uuid.UUID] = mapped_column(unique=True)  # identity id in the identity provider
     name: Mapped[str] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(10))  # 'doctor' or 'patient'
 
     @classmethod
     async def find_by_auth_id(cls, session: AsyncSession, auth_id: uuid.UUID) -> 'User | None':

@@ -18,6 +18,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_kratos: talks to the Kratos of KRATOS_PUBLIC_URL, skipped when it is not running"]
 
 [tool.ruff]
 line-length = 120

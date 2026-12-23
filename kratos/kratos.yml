@@ -1,0 +1,68 @@
+# Ory Kratos v1.3.1. Design: docs/superpowers/specs/2026-12-23-celeno-acompanhamento-design.md
+# DSN, secrets and SMTP come from the environment (kratos/.env): DSN, SECRETS_COOKIE, SECRETS_CIPHER,
+# COURIER_SMTP_CONNECTION_URI. Run it from the project root (the schema is a relative path).
+version: v1.3.1
+
+# Backend for frontend: only celeno-api talks to Kratos, through the "api" flows, so there is no CORS here.
+# The browser-flow ui_urls below are required by the config but unused. Ports 4443/4444, so it runs next to another
+# Kratos on the default ones.
+serve:
+  public:
+    host: 127.0.0.1
+    port: 4443
+    base_url: http://127.0.0.1:4443/
+  admin:
+    # Never exposed: localhost only.
+    host: 127.0.0.1
+    port: 4444
+    base_url: http://127.0.0.1:4444/
+
+selfservice:
+  default_browser_return_url: http://localhost:8099/
+  allowed_return_urls:
+    - http://localhost:8099
+
+  methods:
+    password:
+      enabled: true
+    code:
+      enabled: false
+    link:
+      enabled: false
+    # The traits are not editable through Kratos: the email lives in `users`, the source of truth.
+    profile:
+      enabled: false
+
+  flows:
+    error:
+      ui_url: http://localhost:8099/error
+    # There is no open sign-up: celeno-api creates the identity through the admin API (the doctor's command, the
+    # invite).
+    registration:
+      enabled: false
+      ui_url: http://localhost:8099/registration
+    login:
+      ui_url: http://localhost:8099/login
+    # No e-mail is ever sent: a new invite link changes a forgotten password.
+    verification:
+      enabled: false
+    recovery:
+      enabled: false
+    settings:
+      ui_url: http://localhost:8099/settings
+      privileged_session_max_age: 15m
+    logout:
+      after:
+        default_browser_return_url: http://localhost:8099/login
+
+identity:
+  default_schema_id: default
+  schemas:
+    - id: default
+      url: file://./kratos/identity.schema.json
+
+# Only because the config requires it: no flow sends e-mail.
+courier:
+  smtp:
+    from_address: no-reply@celeno.local
+    from_name: Celeno

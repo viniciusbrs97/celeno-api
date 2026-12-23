@@ -16,7 +16,10 @@ SESSION_SECONDS = 8 * 60 * 60
 SHOW_DOCS = os.environ.get('SHOW_DOCS', 'false') == 'true'
 # Front origins allowed to call the API with the session cookie, comma separated.
 CORS_ORIGINS = os.environ.get('CORS_ORIGINS', 'http://localhost:8099').split(',')
-MIN_PASSWORD_LENGTH = 6
+# Ory Kratos: the public API (login, sessions) and the admin one (identities), which listens on localhost only.
+KRATOS_PUBLIC_URL = os.environ['KRATOS_PUBLIC_URL']
+KRATOS_ADMIN_URL = os.environ['KRATOS_ADMIN_URL']
+MIN_PASSWORD_LENGTH = 8  # Kratos' own default
 # The first access of a local install: the API creates this user when it starts, if its email is not registered.
 LOCAL_USER_EMAIL = os.environ.get('LOCAL_USER_EMAIL')
 LOCAL_USER_PWD = os.environ.get('LOCAL_USER_PWD')

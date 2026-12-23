@@ -1,86 +1,90 @@
-import hashlib
-import secrets
-import uuid
-from datetime import UTC, datetime, timedelta
+import contextlib
+from collections.abc import Iterator
+from datetime import datetime
 from typing import Any, Self
 
 from app import exceptions
 from app.core import config
+from app.infrastructure import connections
 
 
 class Authentication:
-    """The identity provider, the only piece that knows a password exists. The domain reaches it through
-    `AuthService.get_authenticator()` and never learns who is behind it: an identity is an `auth_id`, a session is a
-    token, and `users.auth_id` is the only link between the two worlds.
+    """The identity provider (Ory Kratos) as the domain sees it, the only piece that knows a password exists. Each
+    method goes through Kratos' steps and gives back the answer, or the business error it is: an identity is an
+    `auth_id`, a session is a token, and swapping the provider is rewriting this class and its connections."""
 
-    ponytail: identities and sessions live in this process, so a restart logs everyone out and two workers do not
-    share a session. Swapping in Ory Kratos, Auth0 or Cognito is rewriting this one class into a BaseConnection,
-    with nothing above it changing.
-    """
-
-    _identities: dict[str, dict[str, Any]] = {}  # auth_id -> {email, salt, hash}
-    _sessions: dict[str, dict[str, Any]] = {}  # token -> {auth_id, expires_at}
+    def __init__(self, public: connections.KratosPublicConnection, admin: connections.KratosAdminConnection):
+        self._public = public
+        self._admin = admin
 
     @classmethod
     def create_authenticator(cls) -> Self:
-        return cls()
+        return cls(connections.KratosPublicConnection.create(), connections.KratosAdminConnection.create())
 
     async def create_identity(self, email: str, password: str) -> str:
-        """The identity id (auth_id) of a new identity; raises InvalidPassword."""
+        """The new identity id; raises InvalidPassword, EmailAlreadyRegistered."""
         self._check_password(password)
-        auth_id = str(uuid.uuid4())
-        salt = secrets.token_bytes(16)
-        self._identities[auth_id] = {'email': self._key(email), 'salt': salt, 'hash': self._hash(password, salt)}
-        return auth_id
+        with self._translating({409: exceptions.EmailAlreadyRegistered(f'{email} is already registered')}):
+            return await self._admin.create_identity(email, password)
+
+    async def set_credentials(self, auth_id: str, email: str, password: str) -> None:
+        """The identity's email and password, both replaced; raises InvalidPassword, UserNotFound,
+        EmailAlreadyRegistered."""
+        self._check_password(password)
+        with self._translating({404: exceptions.UserNotFound(f'no identity {auth_id}'),
+                                409: exceptions.EmailAlreadyRegistered(f'{email} is already registered')}):
+            await self._admin.update_identity(auth_id, email, password)
 
     async def delete_identity(self, auth_id: str) -> None:
-        identity = self._identities.pop(auth_id, None)
-        if identity is None:
-            return
-        for token in [token for token, found in self._sessions.items() if found['auth_id'] == auth_id]:
-            del self._sessions[token]
+        """An identity already gone is not an error."""
+        try:
+            with self._translating({404: exceptions.UserNotFound(f'no identity {auth_id}')}):
+                await self._admin.delete_identity(auth_id)
+        except exceptions.UserNotFound:
+            pass
 
     async def log_in(self, email: str, password: str) -> dict[str, Any]:
-        """A new session: {'token', 'auth_id', 'expires_at'}; raises InvalidCredentials. The same refusal for an
+        """{'token', 'auth_id', 'expires_at'} of a new session; raises InvalidCredentials. The same refusal for an
         unknown email and a wrong password, so it does not reveal who is registered."""
-        auth_id = self._find(email)
-        if auth_id is None or not self._matches(auth_id, password):
-            raise exceptions.InvalidCredentials('wrong email or password')
-        token = secrets.token_urlsafe(32)
-        expires_at = datetime.now(UTC) + timedelta(seconds=config.SESSION_SECONDS)
-        self._sessions[token] = {'auth_id': auth_id, 'expires_at': expires_at}
-        return {'token': token, 'auth_id': auth_id, 'expires_at': expires_at}
+        with self._translating():
+            flow_id = await self._public.start_flow('login')
+        with self._translating({400: exceptions.InvalidCredentials('wrong email or password')}):
+            answer = await self._public.continue_flow('login', flow_id, {'method': 'password', 'identifier': email,
+                                                                         'password': password})
+        return {'token': answer['session_token'], **self._session(answer['session'])}
 
     async def whoami(self, token: str) -> dict[str, Any]:
-        """Whose session the token is: {'auth_id', 'expires_at'}; raises NotAuthenticated."""
-        session = self._sessions.get(token)
-        if session is None:
-            raise exceptions.NotAuthenticated('log in to continue')
-        if session['expires_at'] <= datetime.now(UTC):
-            del self._sessions[token]
-            raise exceptions.NotAuthenticated('log in to continue')
-        return dict(session)
+        """{'auth_id', 'expires_at'} of the session; raises NotAuthenticated."""
+        nobody = exceptions.NotAuthenticated('log in to continue')
+        with self._translating({401: nobody, 403: nobody}):  # no session, or one that needs a second factor
+            return self._session(await self._public.find_session(token))
 
     async def log_out(self, token: str) -> None:
-        self._sessions.pop(token, None)
+        """An unknown or expired session is already gone."""
+        try:
+            with self._translating(refused=exceptions.NotAuthenticated('no such session')):
+                await self._public.end_session(token)
+        except exceptions.NotAuthenticated:
+            pass
 
-    def _find(self, email: str) -> str | None:
-        key = self._key(email)
-        return next((auth_id for auth_id, found in self._identities.items() if found['email'] == key), None)
-
-    def _matches(self, auth_id: str, password: str) -> bool:
-        identity = self._identities[auth_id]
-        return secrets.compare_digest(self._hash(password, identity['salt']), identity['hash'])
-
-    @staticmethod
-    def _key(email: str) -> str:
-        return email.strip().lower()
-
-    @staticmethod
-    def _hash(password: str, salt: bytes) -> bytes:
-        return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 14, r=8, p=1)
+    @contextlib.contextmanager
+    def _translating(self, refusals: dict[int, exceptions.BusinessError] | None = None,
+                     refused: exceptions.BusinessError | None = None) -> Iterator[None]:
+        """refusals: by status; refused: any other 4xx. Everything else (down, or an answer we do not expect) is
+        AuthUnavailable."""
+        try:
+            yield
+        except (self._public.Error, self._admin.Error) as exc:
+            error = (refusals or {}).get(exc.status)
+            if error is None and exc.status is not None and exc.status < 500:
+                error = refused
+            raise error or exceptions.AuthUnavailable() from exc
 
     @staticmethod
     def _check_password(password: str) -> None:
         if len(password) < config.MIN_PASSWORD_LENGTH:
             raise exceptions.InvalidPassword(f'the password needs {config.MIN_PASSWORD_LENGTH} characters or more')
+
+    @staticmethod
+    def _session(session: dict[str, Any]) -> dict[str, Any]:
+        return {'auth_id': session['identity']['id'], 'expires_at': datetime.fromisoformat(session['expires_at'])}
