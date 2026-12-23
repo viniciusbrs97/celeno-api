@@ -36,7 +36,8 @@ async def test_set_credentials_changes_email_and_password(kratos):
 
 
 async def test_a_failed_save_deletes_the_identity_it_created(session, kratos, doctor):
-    kratos.next_id = auth_id = str(doctor.auth_id)  # the new user's auth_id clashes with the doctor's: the insert breaks
+    # The new user's auth_id clashes with the doctor's: the insert breaks.
+    kratos.next_id = auth_id = str(doctor.auth_id)
     with pytest.raises(exceptions.BusinessError):
         await reception.User.create().create_doctor(session, 'Dra. Bia', 'bia@example.com', 'segredo123')
     assert ('DELETE', f'/admin/identities/{auth_id}') in kratos.calls

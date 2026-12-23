@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from functools import partial
 
 import httpx
@@ -17,7 +18,7 @@ from tests import kratos as fake
 if not config.DATABASE_URL.rsplit('/', 1)[-1].endswith('_test'):
     raise pytest.UsageError(f'DATABASE_URL must point to a *_test database, got {config.DATABASE_URL!r}')
 
-TABLES = 'users'
+TABLES = 'patients, users'
 DOCTOR_PASSWORD = 'segredo123'
 
 
@@ -94,3 +95,33 @@ def log_in_as(anonymous_client, kratos):
         return anonymous_client
     return log_in
 
+
+@pytest.fixture
+async def patient(session, doctor) -> int:
+    """A patient of the doctor, with no access yet; the email as typed, in mixed case."""
+    patient = models.Patient(doctor_id=doctor.id, name='Maria Souza', email='Maria@Example.com',
+                             height_m=Decimal('1.65'))
+    session.add(patient)
+    await session.commit()
+    return patient.id
+
+
+@pytest.fixture
+async def patient_user(session, kratos, patient) -> models.User:
+    """The patient's own access, as if they had accepted the invite."""
+    auth_id = kratos.add('maria@example.com')
+    user = models.User(auth_id=uuid.UUID(auth_id), name='Maria Souza', email='maria@example.com', role='patient')
+    session.add(user)
+    await session.flush()
+    (await session.get(models.Patient, patient)).user_id = user.id
+    await session.commit()
+    return user
+
+
+@pytest.fixture
+async def other_doctor(session, kratos) -> models.User:
+    auth_id = kratos.add('other@example.com')
+    doctor = models.User(auth_id=uuid.UUID(auth_id), name='Dra. Outra', email='other@example.com', role='doctor')
+    session.add(doctor)
+    await session.commit()
+    return doctor

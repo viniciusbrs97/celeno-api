@@ -20,6 +20,10 @@ class Factories:
     def user(self):
         return services.AccountsService.get_a_user_factory()
 
+    @property
+    def patient(self):
+        return services.ClinicService.get_a_patient_factory()
+
 
 class User:
     """Whoever is using the system: the authenticated user (`me`), the visitor with no session yet, or the system
@@ -80,5 +84,51 @@ class User:
         user = await self.factories.user.create(session, {'token': self.credentials})
         await user.log_out()
 
-    def get_profile(self) -> dict[str, Any]:
-        return dict(self.__user_dict or {})
+    async def get_profile(self, session: AsyncSession) -> dict[str, Any]:
+        """Who is logged in; a patient also gets the id of their record, where the front takes them."""
+        profile = dict(self.__user_dict or {})
+        if self.role == 'patient':
+            try:
+                profile['patient_id'] = (await self.factories.patient.create_with_user_id(session, self.id)).id
+            except exceptions.PatientNotFound:
+                profile['patient_id'] = None
+        return profile
+
+    def _check_doctor(self) -> None:
+        if self.role != 'doctor':
+            raise exceptions.NotAllowed('only the doctor can do this')
+
+    # The patients: their doctor writes, the patient only reads their own.
+
+    async def list_patients(self, session: AsyncSession) -> list[dict[str, Any]]:
+        self._check_doctor()
+        return [patient.to_dict() for patient in await self.factories.patient.create_all_of_doctor(session, self.id)]
+
+    async def get_patient(self, session: AsyncSession, patient_id: int) -> dict[str, Any]:
+        patient = await self.factories.patient.create_with_id(session, patient_id)
+        patient.check_reader(self.id)
+        return patient.to_dict()
+
+    async def register_patient(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        self._check_doctor()
+        patient = await self.factories.patient.create(session, data | {'doctor_id': self.id})
+        await patient.save(session)
+        await session.commit()
+        return patient.to_dict()
+
+    async def edit_patient(self, session: AsyncSession, patient_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        patient = await self._patient_to_write(session, patient_id)
+        patient.replace(data)
+        await patient.save(session)
+        await session.commit()
+        return patient.to_dict()
+
+    async def delete_patient(self, session: AsyncSession, patient_id: int, confirmed: bool) -> None:
+        patient = await self._patient_to_write(session, patient_id)
+        await patient.delete_with_everything(session, confirmed)
+        await session.commit()
+
+    async def _patient_to_write(self, session: AsyncSession, patient_id: int) -> Any:
+        patient = await self.factories.patient.create_with_id(session, patient_id)
+        patient.check_writer(self.id)
+        return patient

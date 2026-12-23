@@ -41,6 +41,18 @@ class AuthUnavailable(BusinessError):
         super().__init__('the login service is unavailable')
 
 
+class NotAllowed(BusinessError):
+    """Logged in, but not theirs to see or change."""
+
+    status = 403
+    error_code = 'not-allowed'
+
+
+class PatientNotFound(BusinessError):
+    status = 404
+    error_code = 'patient-not-found'
+
+
 class DeletionNeedsConfirmation(BusinessError):
     """Deleting a patient takes all their data along: it happens only once confirmed."""
 

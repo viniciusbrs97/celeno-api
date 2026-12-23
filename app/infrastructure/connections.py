@@ -2,7 +2,6 @@ from typing import Any, Self
 
 import httpx
 
-from app import exceptions
 from app.core import config
 
 

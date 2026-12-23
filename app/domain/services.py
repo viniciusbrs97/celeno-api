@@ -28,6 +28,14 @@ class AccountsService(Service):
         return cls.domain.users.UserEntity
 
 
+class ClinicService(Service):
+    _domain = 'app.domain.clinic'
+
+    @classmethod
+    def get_a_patient_factory(cls):
+        return cls.domain.patients.PatientEntity
+
+
 class AuthService(Service):
     _domain = 'app.infrastructure.auth'
 
