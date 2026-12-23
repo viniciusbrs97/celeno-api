@@ -21,6 +21,10 @@ class Factories:
         return services.AccountsService.get_a_user_factory()
 
     @property
+    def access(self):
+        return services.AccountsService.get_an_access_factory()
+
+    @property
     def patient(self):
         return services.ClinicService.get_a_patient_factory()
 
@@ -109,6 +113,7 @@ class User:
     async def log_in(self, session: AsyncSession, email: str, password: str) -> dict[str, Any]:
         user = await self.factories.user.create(session, {'email': email})
         await user.log_in(session, password)
+        await self._record(session, user.id, 'login')
         return {'user': user.to_dict(), 'token': user.token, 'expires_at': user.expires_at}
 
     async def log_out(self, session: AsyncSession) -> None:
@@ -125,6 +130,16 @@ class User:
                 profile['patient_id'] = None
         return profile
 
+    async def list_accesses(self, session: AsyncSession) -> list[dict[str, Any]]:
+        self._check_doctor()
+        return [access.to_dict() for access in await self.factories.access.create_all_latest(session)]
+
+    async def _record(self, session: AsyncSession, user_id: Any, action: str, patient_id: int | None = None) -> None:
+        access = await self.factories.access.create(session, {'user_id': user_id, 'action': action,
+                                                              'patient_id': patient_id})
+        await access.save(session)
+        await session.commit()
+
     def _check_doctor(self) -> None:
         if self.role != 'doctor':
             raise exceptions.NotAllowed('only the doctor can do this')
@@ -136,8 +151,10 @@ class User:
         return [patient.to_dict() for patient in await self.factories.patient.create_all_of_doctor(session, self.id)]
 
     async def get_patient(self, session: AsyncSession, patient_id: int) -> dict[str, Any]:
+        """Recorded: who opened whose record."""
         patient = await self.factories.patient.create_with_id(session, patient_id)
         patient.check_reader(self.id)
+        await self._record(session, self.id, 'patient-read', patient.id)
         return patient.to_dict()
 
     async def register_patient(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:

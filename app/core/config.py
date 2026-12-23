@@ -15,6 +15,8 @@ SESSION_SECONDS = 8 * 60 * 60
 # The front, where an invite link takes the patient; and how long the link lasts.
 FRONT_URL = os.environ.get('FRONT_URL', 'http://localhost:8099')
 INVITE_DAYS = 7
+# The accesses screen shows the last ones. ponytail: no pagination, add it when the doctor needs older ones.
+ACCESSES_SHOWN = 200
 # /docs and /openapi.json tell how everything works inside: for development only.
 SHOW_DOCS = os.environ.get('SHOW_DOCS', 'false') == 'true'
 # Front origins allowed to call the API with the session cookie, comma separated.

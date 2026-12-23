@@ -27,6 +27,10 @@ class AccountsService(Service):
     def get_a_user_factory(cls):
         return cls.domain.users.UserEntity
 
+    @classmethod
+    def get_an_access_factory(cls):
+        return cls.domain.accesses.AccessEntity
+
 
 class ClinicService(Service):
     _domain = 'app.domain.clinic'
