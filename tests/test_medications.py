@@ -91,3 +91,15 @@ async def test_an_unknown_medication_is_not_found(client):
 
 async def test_a_patient_cannot_see_the_medications(log_in_as, patient_user):
     assert (await log_in_as(patient_user).get('/medications')).status_code == 403
+
+
+async def test_a_medication_in_use_cannot_be_deleted(client, patient):
+    medication = (await client.post('/medications', json=RYBELSUS)).json()['id']
+    record = {'name': 'Maria Souza', 'heightM': 1.65, 'medicationIds': [medication]}
+    edited = await client.put(f'/patients/{patient}', json=record)
+    assert edited.status_code == 200, edited.text
+    answer = await client.delete(f'/medications/{medication}')
+    assert answer.status_code == 409
+    assert answer.json()['errorCode'] == 'in-use' and answer.json()['patients'] == 1
+    assert (await client.delete(f'/patients/{patient}', params={'confirmed': 'true'})).status_code == 204
+    assert (await client.delete(f'/medications/{medication}')).status_code == 204

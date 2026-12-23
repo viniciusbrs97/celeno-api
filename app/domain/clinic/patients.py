@@ -17,14 +17,14 @@ class PatientEntity(base.BaseEntity):
     """Someone the doctor follows. Read by their doctor and by themselves; written only by their doctor."""
 
     repository = models.Patient
-    columns = ('doctor_id', 'user_id', 'name', 'email', 'height_m', 'conditions', 'medications', 'nutritionist',
-               'consented_at', 'invite_token_hash', 'invite_expires_at')
+    columns = ('doctor_id', 'user_id', 'name', 'email', 'height_m', 'nutritionist', 'consented_at', 'invite_token_hash',
+               'invite_expires_at')
     hidden_fields = frozenset({'invite_token_hash'})
 
     def __init__(self, doctor_id: uuid.UUID, name: str, height_m: Decimal, email: str | None = None,
-                 conditions: str = '', medications: str = '', nutritionist: bool = False,
-                 user_id: uuid.UUID | None = None, consented_at: datetime | None = None,
+                 nutritionist: bool = False, user_id: uuid.UUID | None = None, consented_at: datetime | None = None,
                  invite_token_hash: str | None = None, invite_expires_at: datetime | None = None,
+                 disease_ids: list[int] | None = None, medication_ids: list[int] | None = None,
                  instance: models.Patient | None = None):
         super().__init__(instance)
         self._doctor_id = doctor_id
@@ -32,12 +32,13 @@ class PatientEntity(base.BaseEntity):
         self._name = name
         self._email = self._lower(email)
         self._height_m = height_m
-        self._conditions = conditions
-        self._medications = medications
         self._nutritionist = nutritionist
         self._consented_at = consented_at
         self._invite_token_hash = invite_token_hash
         self._invite_expires_at = invite_expires_at
+        # None: the lists stay as saved (an invite, say, does not touch them).
+        self._disease_ids = self._unique(disease_ids)
+        self._medication_ids = self._unique(medication_ids)
 
     @classmethod
     async def create_with_id(cls, session: AsyncSession, id: int) -> Self:
@@ -120,10 +121,25 @@ class PatientEntity(base.BaseEntity):
     def replace(self, data: dict[str, Any]) -> None:
         super().replace(data)
         self._email = self._lower(self._email)
+        self._disease_ids = self._unique(self._disease_ids)
+        self._medication_ids = self._unique(self._medication_ids)
+
+    async def _check(self, session: AsyncSession) -> None:
+        """Raises UnknownDisease or UnknownMedication for an id that is not in the doctor's lists."""
+        if not await self._all_exist(session, models.Disease, self._disease_ids):
+            raise exceptions.UnknownDisease('a disease is not in the list')
+        if not await self._all_exist(session, models.Medication, self._medication_ids):
+            raise exceptions.UnknownMedication('a medication is not in the list')
 
     async def save(self, session: AsyncSession) -> None:
         await super().save(session)
-        await session.refresh(self._instance, ['doctor'])  # her name goes along with the patient
+        if self._disease_ids is not None:
+            await self._instance.link(session, models.patient.patient_diseases, 'disease_id', self._disease_ids)
+        if self._medication_ids is not None:
+            await self._instance.link(session, models.patient.patient_medications, 'medication_id',
+                                      self._medication_ids)
+        # Her name and the lists go along with the patient.
+        await session.refresh(self._instance, ['doctor', 'diseases', 'medications'])
 
     def bmi_for(self, weight_kg: Decimal) -> Decimal:
         """Weight over height squared, with one decimal: always from today's height, so editing it recalculates
@@ -165,7 +181,15 @@ class PatientEntity(base.BaseEntity):
         return self._instance.doctor.name
 
     def to_dict(self) -> dict[str, Any]:
-        return super().to_dict() | {'doctor_name': self.doctor_name}
+        """With the diseases in CID order and the medications by name."""
+        diseases = sorted(self._instance.diseases, key=lambda disease: disease.cid)
+        medications = sorted(self._instance.medications, key=lambda medication: medication.name.lower())
+        return super().to_dict() | {
+            'doctor_name': self.doctor_name,
+            'diseases': [{'id': disease.id, 'cid': disease.cid, 'name': disease.name} for disease in diseases],
+            'medications': [{'id': medication.id, 'name': medication.name, 'category': medication.category,
+                             'route': medication.route} for medication in medications],
+        }
 
     def _with_bmi(self, follow_up: follow_ups.FollowUpEntity) -> dict[str, Any]:
         return follow_up.to_dict() | {'bmi': self.bmi_for(follow_up.weight_kg)}
@@ -177,6 +201,14 @@ class PatientEntity(base.BaseEntity):
     @staticmethod
     def _hash(token: str) -> str:
         return hashlib.sha256(token.encode()).hexdigest()
+
+    @staticmethod
+    async def _all_exist(session: AsyncSession, model: type[models.Base], ids: list[int] | None) -> bool:
+        return not ids or len(await model.find_by_ids(session, ids)) == len(ids)
+
+    @staticmethod
+    def _unique(ids: list[int] | None) -> list[int] | None:
+        return None if ids is None else sorted(set(ids))
 
     @staticmethod
     def _lower(email: str | None) -> str | None:

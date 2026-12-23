@@ -9,7 +9,7 @@ from app import models
 pytestmark = pytest.mark.anyio
 
 MARIA = {'name': 'Maria Souza', 'email': 'Maria@Example.com', 'heightM': 1.65,
-         'conditions': 'Hipertensão\nDiabetes tipo 2', 'medications': 'Losartana 50 mg', 'nutritionist': True}
+         'diseaseIds': [], 'medicationIds': [], 'nutritionist': True}
 
 
 async def test_the_doctor_registers_and_reads_a_patient(client, doctor):
@@ -18,7 +18,7 @@ async def test_the_doctor_registers_and_reads_a_patient(client, doctor):
     body = created.json()
     assert body['doctorId'] == str(doctor.id) and body['doctorName'] == 'Dra. Check'
     assert body['userId'] is None and body['heightM'] == 1.65 and body['email'] == 'maria@example.com'
-    assert body['conditions'] == MARIA['conditions'] and body['nutritionist'] is True
+    assert body['diseases'] == [] and body['medications'] == [] and body['nutritionist'] is True
     assert 'inviteTokenHash' not in body
     assert (await client.get(f'/patients/{body["id"]}')).json() == body
 
@@ -86,3 +86,63 @@ async def test_renaming_the_patient_renames_their_access(log_in_as, session, doc
     assert edited.status_code == 200, edited.text
     name = await session.scalar(text('select name from users where id = :id'), {'id': patient_user.id})
     assert name == 'Maria Sousa'
+
+
+async def register(client, path, body) -> int:
+    created = await client.post(path, json=body)
+    assert created.status_code == 201, created.text
+    return created.json()['id']
+
+
+async def test_the_record_lists_its_diseases_and_medications(client):
+    i10 = await register(client, '/diseases', {'cid': 'I10', 'name': 'Hipertensão arterial essencial'})
+    e66 = await register(client, '/diseases', {'cid': 'E66', 'name': 'Obesidade'})
+    rybelsus = await register(client, '/medications', {'category': 'general', 'name': 'Rybelsus',
+                                                       'route': 'oral_tablets', 'unit': 'mg', 'concentrations': [3]})
+    ozempic = await register(client, '/medications', {'category': 'pen', 'name': 'Ozempic', 'concentrations': [1]})
+    created = await client.post('/patients', json={**MARIA, 'diseaseIds': [i10, e66, e66],
+                                                   'medicationIds': [rybelsus, ozempic]})
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert [disease['cid'] for disease in body['diseases']] == ['E66', 'I10']
+    assert body['diseases'][0] == {'id': e66, 'cid': 'E66', 'name': 'Obesidade'}
+    assert [{key: value for key, value in medication.items() if key != 'id'} for medication in body['medications']] == [
+        {'name': 'Ozempic', 'category': 'pen', 'route': 'subcutaneous'},
+        {'name': 'Rybelsus', 'category': 'general', 'route': 'oral_tablets'}]
+    assert (await client.get(f'/patients/{body["id"]}')).json() == body
+    assert (await client.get('/patients')).json()[0]['diseases'] == body['diseases']
+
+
+async def test_an_unknown_disease_or_medication_is_refused(client):
+    answer = await client.post('/patients', json={**MARIA, 'diseaseIds': [999]})
+    assert answer.status_code == 422
+    assert answer.json()['errorCode'] == 'unknown-disease'
+    answer = await client.post('/patients', json={**MARIA, 'medicationIds': [999]})
+    assert answer.status_code == 422
+    assert answer.json()['errorCode'] == 'unknown-medication'
+    assert (await client.get('/patients')).json() == []
+
+
+async def test_editing_replaces_the_lists(client, patient):
+    i10 = await register(client, '/diseases', {'cid': 'I10', 'name': 'Hipertensão arterial essencial'})
+    edited = await client.put(f'/patients/{patient}', json={**MARIA, 'diseaseIds': [i10, i10]})
+    assert edited.status_code == 200, edited.text
+    assert [disease['id'] for disease in edited.json()['diseases']] == [i10]
+    edited = await client.put(f'/patients/{patient}', json={**MARIA, 'diseaseIds': []})
+    assert edited.json()['diseases'] == []
+    assert (await client.get(f'/patients/{patient}')).json()['diseases'] == []
+
+
+async def test_a_renamed_disease_shows_in_the_record(client, patient):
+    e66 = await register(client, '/diseases', {'cid': 'E66', 'name': 'Obesidade'})
+    await client.put(f'/patients/{patient}', json={**MARIA, 'diseaseIds': [e66]})
+    await client.put(f'/diseases/{e66}', json={'cid': 'E66', 'name': 'Obesidade grau I'})
+    assert (await client.get(f'/patients/{patient}')).json()['diseases'][0]['name'] == 'Obesidade grau I'
+
+
+async def test_the_patient_sees_their_lists(client, log_in_as, patient, patient_user):
+    e66 = await register(client, '/diseases', {'cid': 'E66', 'name': 'Obesidade'})
+    await client.put(f'/patients/{patient}', json={**MARIA, 'diseaseIds': [e66]})
+    answer = await log_in_as(patient_user).get(f'/patients/{patient}')
+    assert answer.status_code == 200, answer.text
+    assert answer.json()['diseases'] == [{'id': e66, 'cid': 'E66', 'name': 'Obesidade'}]

@@ -103,6 +103,27 @@ class DiseaseNameTaken(BusinessError):
     error_code = 'disease-name-taken'
 
 
+class UnknownDisease(BusinessError):
+    status = 422
+    error_code = 'unknown-disease'
+
+
+class UnknownMedication(BusinessError):
+    status = 422
+    error_code = 'unknown-medication'
+
+
+class InUse(BusinessError):
+    """A disease or medication in some patient record: it leaves the records first."""
+
+    status = 409
+    error_code = 'in-use'
+
+    def __init__(self, message: str, patients: int):
+        super().__init__(message)
+        self.details = {'patients': patients}  # how many records have it
+
+
 class NotAPen(BusinessError):
     """A follow-up picks a pen, not a general medication."""
 

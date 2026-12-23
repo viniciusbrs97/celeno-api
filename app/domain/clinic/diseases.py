@@ -29,6 +29,13 @@ class DiseaseEntity(base.BaseEntity):
             raise exceptions.DiseaseNotFound(f'disease {id} not found')
         return cls.create_with_instance(instance)
 
+    async def delete(self, session: AsyncSession) -> None:
+        """Raises InUse while some patient record has it."""
+        patients = await models.Patient.count_linked(session, models.patient.patient_diseases, 'disease_id', self.id)
+        if patients:
+            raise exceptions.InUse(f'{self._cid} is in {patients} patient records', patients)
+        await super().delete(session)
+
     def replace(self, data: dict[str, Any]) -> None:
         super().replace(data)
         self._tidy()

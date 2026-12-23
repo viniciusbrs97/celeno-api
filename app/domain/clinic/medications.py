@@ -46,6 +46,13 @@ class MedicationEntity(base.BaseEntity):
         if dose_mg not in self._concentrations:
             raise exceptions.PenDoseNotFound(f'{self.name} does not come in {dose_mg} mg')
 
+    async def delete(self, session: AsyncSession) -> None:
+        """Raises InUse while some patient record has it."""
+        patients = await models.Patient.count_linked(session, models.patient.patient_medications, 'medication_id', self.id)
+        if patients:
+            raise exceptions.InUse(f'{self.name} is in {patients} patient records', patients)
+        await super().delete(session)
+
     def replace(self, data: dict[str, Any]) -> None:
         super().replace(data)
         self._concentrations = self._concentrations or []

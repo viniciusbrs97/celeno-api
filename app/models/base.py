@@ -18,6 +18,10 @@ class Base(DeclarativeBase):
     async def find_all(cls, session: AsyncSession) -> Sequence[Self]:
         return (await session.scalars(select(cls).order_by(cls.id))).all()
 
+    @classmethod
+    async def find_by_ids(cls, session: AsyncSession, ids: list[int]) -> Sequence[Self]:
+        return (await session.scalars(select(cls).where(cls.id.in_(ids)))).all()
+
 
 class TimestampMixin:
     # eager_defaults: server-generated values (timestamps, computed columns) come back via RETURNING
