@@ -1,8 +1,12 @@
 # celeno-api
 
-Começou agora, do esqueleto do `no-prumo-api`: mesmas camadas, mesmas convenções. O domínio ainda é o de
-partida — um cadastro mínimo de cliente e unidade, que dá para ler de ponta a ponta e existe para ser
-trocado pelo domínio de verdade quando ele aparecer.
+O acompanhamento dos pacientes em tratamento de perda de peso da Unidade de Saúde e Atenção de Saltinho.
+A médica cadastra o paciente, lança o peso e a caneta com a dose a cada consulta, e o sistema calcula o
+IMC. Ela convida o paciente por um link no WhatsApp, e ele passa a ver a própria evolução. Cada login e cada
+leitura de ficha ficam registrados (LGPD). O nome homenageia Celso Celeno Porto.
+
+O esqueleto veio do `no-prumo-api`: mesmas camadas, mesmas convenções. O design está em
+[`docs/superpowers/specs/2026-12-23-celeno-acompanhamento-design.md`](docs/superpowers/specs/2026-12-23-celeno-acompanhamento-design.md).
 
 FastAPI + SQLAlchemy 2 async + asyncpg + Alembic, Python 3.13 com uv. O guia da arquitetura é o
 [`CLAUDE.MD`](CLAUDE.MD).
@@ -74,19 +78,27 @@ core/             config e a session do banco
 Fluxo: `api → reception (me) → services → domain/<contexto> → models`, com a `session` descendo por
 parâmetro. `domain` não conhece `api` nem `infrastructure`, e um contexto não importa outro.
 
-## Fatia de exemplo: `POST /customers`
+## Fatia de exemplo: `POST /patients/{id}/follow-ups`
 
-1. `api/customers.py` valida o corpo com `schemas/customer.py` e chama `me.register_customer`.
-2. `domain/reception.py` pede a fábrica ao `RegistryService` e manda a entidade se salvar.
-3. `domain/registry/customer.py` confere o que é dela no `_check`: o código não repete, e o estado e a
-   cidade do endereço existem — perguntando ao contexto `worldwide` **pelo service**, nunca por import.
-4. `models/customer.py` grava a linha; `api/camel.py` devolve tudo em camelCase.
+1. `api/patients.py` valida o corpo com `schemas/follow_up.py` (peso de 20 a 400, caneta e dose juntas) e
+   chama `me.register_follow_up`.
+2. `domain/reception.py` pede a fábrica de paciente ao `ClinicService`, e o `PatientEntity` confere que
+   quem grava é a médica dele (`check_writer`).
+3. `domain/clinic/patients.py` cria o lançamento: a caneta do catálogo diz se tem aquela dose
+   (`PenEntity.check_dose`), e o lançamento copia a marca e a dose. O `FollowUpEntity` confere no `_check`
+   que a data não é futura nem repetida.
+4. `models/follow_up.py` grava a linha; o paciente devolve o lançamento com o `bmi`, calculado da altura
+   dele; `api/camel.py` devolve tudo em camelCase.
 
-Um erro de negócio pelo caminho (`CustomerCodeTaken`, `StateNotFound`) vira
+Um erro de negócio pelo caminho (`PenDoseNotFound`, `FollowUpDateTaken`) vira
 `{errorCode, message}` com o status que a própria exceção declara.
 
 ## O que foi deixado de fora de propósito
 
-- **Redis, fila (RQ), storage (pasta/S3) e geoprocessamento**, que o no-prumo-api tem. Entram em
-  `infrastructure/` quando o primeiro caso de uso precisar.
-- **Paginação** nas listagens (`models/base.py`, `find_all`), marcada com `ponytail:`.
+- **Prontuário, CID e catálogo de medicamentos** além das canetas.
+- **Outros profissionais ou outras unidades:** a médica é uma só, e o paciente é de quem o cadastrou.
+- **O paciente lançando dados**, metas de peso, notificações, app nativo.
+- **E-mail saindo do sistema:** o convite e a troca de senha vão por um link que a médica manda.
+- **Integração com o e-SUS e PDF gerado no servidor:** o relatório é impresso pelo navegador.
+- **Cadastro aberto:** a conta da médica nasce pelo `python -m app.cli create-doctor`.
+- **Paginação** nas listagens e na tela de acessos (os 200 últimos), marcada com `ponytail:`.
