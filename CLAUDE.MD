@@ -50,7 +50,7 @@ app/
 │   └── accounts/        # as contas: users.py (a linha de `users`; quem usa o sistema é a reception) e
 │                        # accesses.py (o registro de acessos)
 ├── infrastructure/      # as conexões com o Kratos (connections.py) e a Authentication (auth.py)
-└── cli.py               # comandos de servidor, na borda: `python -m app.cli create-doctor`
+└── cli.py               # comandos de servidor, na borda: `python -m app.cli create-admin`
 ```
 
 ### 3.1 Papel de cada camada
@@ -93,10 +93,12 @@ app/
 - A tabela `users` é a fonte da verdade do usuário; o Ory Kratos cuida só do burocrático (login por
   email, senha, sessão) e é alcançado por `users.auth_id`. A senha nunca passa pelo nosso banco. Trocar de
   provedor é reescrever `infrastructure/auth.py` e as conexões; nada que aponta para `users.id` muda.
-- **Papéis:** `users.role` é `'doctor'` ou `'patient'`. Não há cadastro aberto: a médica nasce pelo
-  `python -m app.cli create-doctor` (ou como o `LOCAL_USER` de `ENVIRONMENT=local`), e o paciente pelo
-  convite. A médica lê e grava os pacientes dela; o paciente só lê o próprio registro
-  (`PatientEntity.check_reader`/`check_writer`); fora disso, `403 not-allowed`.
+- **Papéis:** `users.role` é `'admin'`, `'doctor'` ou `'patient'`. Não há cadastro aberto: o admin nasce pelo
+  `python -m app.cli create-admin`; o médico, pelo convite do admin (`POST /doctors`, aceito em
+  `/doctor-invites/{token}`; até aceitar, fica sem `auth_id`) ou como o `LOCAL_USER` de `ENVIRONMENT=local`; e o
+  paciente, pelo convite do médico. O admin só cuida dos médicos e não vê nada clínico. O médico lê e grava os
+  pacientes dele; o paciente só lê o próprio registro (`PatientEntity.check_reader`/`check_writer`); fora disso,
+  `403 not-allowed`.
 - **Convite:** um link de uso único (`POST /patients/{id}/invite`), guardado só como sha256, que vale 7
   dias. Aceitar (`POST /invites/{token}/accept`, visitante) cria a identidade e a linha em `users` na
   primeira vez; nas seguintes troca a senha e o email da identidade pela API admin do Kratos. É também o
@@ -105,8 +107,9 @@ app/
   fluxos do provedor e guardam o token da sessão no nosso cookie `celeno_session` (HttpOnly,
   SameSite=Strict). O `get_me` lê o cookie, pergunta quem é e busca o usuário em `users`; o token fica em
   `me.credentials`.
-- Toda rota usa `MeDep`, menos as de visitante: `/auth/*` e `/invites/*`. Chamada de outro serviço usa
-  `ServiceDep`, que quer o token de serviço: a sessão de um usuário não serve, nem o token serve de sessão.
+- Toda rota usa `MeDep`, menos as de visitante: `/auth/*`, `/invites/*` e `/doctor-invites/*`. Chamada de outro
+  serviço usa `ServiceDep`, que quer o token de serviço: a sessão de um usuário não serve, nem o token serve de
+  sessão.
   Nos testes, o Kratos é um fake no transporte do httpx (`tests/kratos.py`): o fixture `client` já vem
   logado como a médica, `log_in_as(user)` grava o cookie de uma sessão do fake, e `anonymous_client` passa
   pela autenticação de verdade. Só o `test_kratos_integration.py` fala com o Kratos real

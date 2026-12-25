@@ -44,8 +44,8 @@ uv run --env-file .env python -m app.cli create-admin --name "Fulano" --email fu
 
 O admin cadastra os médicos pela tela, na aba Médicos: cada um recebe um link de convite e cria a própria senha.
 
-Com `ENVIRONMENT=local` e `LOCAL_USER_EMAIL`/`LOCAL_USER_PWD` no `.env`, o primeiro start já cria essa
-médica: dá para logar no front na hora.
+Com `ENVIRONMENT=local` e `LOCAL_USER_EMAIL`/`LOCAL_USER_PWD` no `.env`, o primeiro start já cria uma
+médica com esse e-mail: dá para logar no front na hora.
 
 ## Testar
 
