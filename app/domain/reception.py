@@ -182,9 +182,60 @@ class User:
         await access.save(session)
         await session.commit()
 
+    def _check_admin(self) -> None:
+        if self.role != 'admin':
+            raise exceptions.NotAllowed('only the admin can do this')
+
     def _check_doctor(self) -> None:
         if self.role != 'doctor':
             raise exceptions.NotAllowed('only the doctor can do this')
+
+    # The doctors: the admin registers them with a one-time link, and the doctor sets their own password.
+
+    async def list_doctors(self, session: AsyncSession) -> list[dict[str, Any]]:
+        self._check_admin()
+        return [doctor.to_doctor_dict() for doctor in await self.factories.user.create_all_doctors(session)]
+
+    async def register_doctor(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        """A doctor with no access yet, whose email is taken from now on, and the link for the admin to send;
+        {'doctor', 'link', 'expires_at'}."""
+        self._check_admin()
+        doctor = await self.factories.user.create(
+            session, {'name': data['name'], 'email': data['email'], 'role': 'doctor'})
+        invite = doctor.invite()
+        await doctor.save(session)
+        await session.commit()
+        return {'doctor': doctor.to_doctor_dict(), **invite}
+
+    async def invite_doctor(self, session: AsyncSession, doctor_id: Any) -> dict[str, Any]:
+        """A new link, replacing the one before: with an access already, it changes the doctor's password (how a
+        forgotten one comes back, with no email)."""
+        self._check_admin()
+        doctor = await self.factories.user.create_doctor_with_id(session, doctor_id)
+        invite = doctor.invite()
+        await doctor.save(session)
+        await session.commit()
+        return invite
+
+    async def delete_doctor(self, session: AsyncSession, doctor_id: Any) -> None:
+        """Only a doctor with no patients; with an access, their identity goes too."""
+        self._check_admin()
+        doctor = await self.factories.user.create_doctor_with_id(session, doctor_id)
+        patients = len(await self.factories.patient.create_all_of_doctor(session, doctor.id))
+        if patients:
+            raise exceptions.DoctorHasPatients(f'the doctor has {patients} patients', patients)
+        await doctor.delete_with_identity(session)
+
+    async def get_doctor_invite(self, session: AsyncSession, token: str) -> dict[str, Any]:
+        """Only the title and the first name: the link may have been forwarded to someone else."""
+        doctor = await self.factories.user.create_with_invite(session, token)
+        return {'short_name': doctor.short_name}
+
+    async def accept_doctor_invite(self, session: AsyncSession, token: str, password: str) -> dict[str, Any]:
+        """The doctor sets a password and comes back logged in."""
+        doctor = await self.factories.user.create_with_invite(session, token)
+        await doctor.accept_invite(session, password)
+        return await self.log_in(session, doctor.email, password)
 
     # The patients: their doctor writes, the patient only reads their own.
 

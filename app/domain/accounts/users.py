@@ -1,14 +1,18 @@
 import contextlib
+import hashlib
 import logging
+import re
+import secrets
 import uuid
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Self
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import exceptions, models
+from app.core import config
 from app.domain import base, services
 
 logger = logging.getLogger(__name__)
@@ -19,11 +23,12 @@ class UserEntity(base.BaseEntity):
     user is an identity (auth_id). `reception.User` is who is using the system now."""
 
     repository = models.User
-    columns = ('auth_id', 'name', 'email', 'role')
-    hidden_fields = frozenset({'auth_id', 'created_at', 'updated_at'})
+    columns = ('auth_id', 'name', 'email', 'role', 'invite_token_hash', 'invite_expires_at')
+    hidden_fields = frozenset({'auth_id', 'invite_token_hash', 'invite_expires_at', 'created_at', 'updated_at'})
 
     def __init__(self, email: str | None = None, name: str | None = None, auth_id: uuid.UUID | None = None,
-                 role: str = 'patient', token: str | None = None, instance: models.User | None = None):
+                 role: str = 'patient', token: str | None = None, invite_token_hash: str | None = None,
+                 invite_expires_at: datetime | None = None, instance: models.User | None = None):
         super().__init__(instance)
         self._email = None if email is None else email.strip().lower()
         self._name = name
@@ -31,6 +36,8 @@ class UserEntity(base.BaseEntity):
         self._role = role
         self._token = token
         self._expires_at: datetime | None = None
+        self._invite_token_hash = invite_token_hash
+        self._invite_expires_at = invite_expires_at
 
     @classmethod
     async def create_with_id(cls, session: AsyncSession, id: uuid.UUID) -> Self:
@@ -54,6 +61,27 @@ class UserEntity(base.BaseEntity):
             raise exceptions.UserNotFound(f'no user for the identity {auth_id}')
         return cls.create_with_instance(instance)
 
+    @classmethod
+    async def create_doctor_with_id(cls, session: AsyncSession, id: uuid.UUID) -> Self:
+        """Raises DoctorNotFound, also for an admin or a patient."""
+        instance = await models.User.find_by_id(session, id)
+        if instance is None or instance.role != 'doctor':
+            raise exceptions.DoctorNotFound(f'no doctor {id}')
+        return cls.create_with_instance(instance)
+
+    @classmethod
+    async def create_all_doctors(cls, session: AsyncSession) -> list[Self]:
+        """By name."""
+        return [cls.create_with_instance(instance) for instance in await models.User.find_doctors(session)]
+
+    @classmethod
+    async def create_with_invite(cls, session: AsyncSession, token: str) -> Self:
+        """The doctor of a valid invite link; raises InviteNotFound (unknown, used or expired)."""
+        instance = await models.User.find_by_invite_hash(session, cls._hash(token))
+        if instance is None or instance.role != 'doctor' or instance.invite_expires_at <= datetime.now(UTC):
+            raise exceptions.InviteNotFound()
+        return cls.create_with_instance(instance)
+
     @property
     def email(self) -> str | None:
         return self._email
@@ -61,6 +89,46 @@ class UserEntity(base.BaseEntity):
     @property
     def name(self) -> str | None:
         return self._name
+
+    @property
+    def short_name(self) -> str:
+        """The title and the first name: "Dra. Ana Souza" is "Dra. Ana"; with no title, only "Ana"."""
+        words = (self._name or '').split()
+        if len(words) > 1 and re.fullmatch(r'dra?\.?', words[0], re.IGNORECASE):
+            return f'{words[0]} {words[1]}'
+        return words[0] if words else ''
+
+    @property
+    def status(self) -> str:
+        """A doctor's: 'active' with an identity; with none yet, 'pending' or 'expired', by their link."""
+        if self._auth_id is not None:
+            return 'active'
+        if self._invite_expires_at is not None and self._invite_expires_at > datetime.now(UTC):
+            return 'pending'
+        return 'expired'
+
+    def to_doctor_dict(self) -> dict[str, Any]:
+        """For the admin's list: the link's validity only while there is no access."""
+        return {'id': self.id, 'name': self.name, 'email': self.email, 'status': self.status,
+                'invite_expires_at': None if self.status == 'active' else self._invite_expires_at}
+
+    def invite(self) -> dict[str, Any]:
+        """A new one-time link, replacing the one before; {'link', 'expires_at'}. Only the hash of the token is kept:
+        the link is shown once."""
+        token = secrets.token_urlsafe(32)
+        self._invite_token_hash = self._hash(token)
+        self._invite_expires_at = datetime.now(UTC) + timedelta(days=config.INVITE_DAYS)
+        return {'link': f'{config.FRONT_URL}/convite-medico/{token}', 'expires_at': self._invite_expires_at}
+
+    async def accept_invite(self, session: AsyncSession, password: str) -> None:
+        """The doctor sets a password, committed: the first time creates the identity; with one already, the password
+        changes and the sessions end. The link is used up; nothing changes if the provider refuses or is down."""
+        self._invite_token_hash = self._invite_expires_at = None
+        if self._auth_id is None:
+            await self.sign_up(session, password)
+            return
+        await self.change_credentials(session, self.email, password)
+        await session.commit()
 
     @property
     def token(self) -> str | None:
@@ -129,7 +197,8 @@ class UserEntity(base.BaseEntity):
         a user, and goes to the log to be deleted by hand."""
         await self.delete(session)
         await session.commit()
-        await self._forget_identity()
+        if self._auth_id is not None:  # a doctor who never accepted the invite has none
+            await self._forget_identity()
 
     async def log_in(self, session: AsyncSession, password: str) -> None:
         login = await self._authenticator.log_in(self.email, password)
@@ -190,6 +259,10 @@ class UserEntity(base.BaseEntity):
             await self._authenticator.delete_identity(str(self._auth_id))
         except exceptions.AuthUnavailable:
             logger.error('orphan identity %s left in the provider: delete it by hand', self._auth_id, exc_info=True)
+
+    @staticmethod
+    def _hash(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
 
     @property
     def _authenticator(self) -> Any:

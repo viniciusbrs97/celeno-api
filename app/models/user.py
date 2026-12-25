@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, Index, String, func, select, text
@@ -39,3 +40,13 @@ class User(base.TimestampMixin, base.Base):
         """The user with this email, ignoring case."""
         stmt = select(cls).where(func.lower(cls.email) == email.lower())
         return await session.scalar(stmt)
+
+    @classmethod
+    async def find_by_invite_hash(cls, session: AsyncSession, invite_token_hash: str) -> 'User | None':
+        return await session.scalar(select(cls).where(cls.invite_token_hash == invite_token_hash))
+
+    @classmethod
+    async def find_doctors(cls, session: AsyncSession) -> Sequence['User']:
+        """By name, ignoring case."""
+        stmt = select(cls).where(cls.role == 'doctor').order_by(func.lower(cls.name), cls.id)
+        return (await session.scalars(stmt)).all()

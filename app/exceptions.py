@@ -180,3 +180,21 @@ class DeletionNeedsConfirmation(BusinessError):
 
     def __init__(self):
         super().__init__('deleting the patient deletes all their data: confirm to go on')
+
+
+class DoctorNotFound(BusinessError):
+    """No doctor with this id: an admin or a patient is not one."""
+
+    status = 404
+    error_code = 'doctor-not-found'
+
+
+class DoctorHasPatients(BusinessError):
+    """A doctor leaves the list only with no patients of their own."""
+
+    status = 409
+    error_code = 'doctor-has-patients'
+
+    def __init__(self, message: str, patients: int):
+        super().__init__(message)
+        self.details = {'patients': patients}  # how many patients are theirs

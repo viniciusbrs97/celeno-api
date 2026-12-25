@@ -6,7 +6,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import exceptions
-from app.api import accesses, auth, diseases, errors, follow_ups, invites, medications, patients, users
+from app.api import (accesses, auth, diseases, doctor_invites, doctors, errors, follow_ups, invites, medications,
+                     patients, users)
 from app.core import config, database
 from app.domain import reception
 
@@ -26,5 +27,6 @@ app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_cred
                    allow_methods=['*'], allow_headers=['*'])
 app.add_exception_handler(exceptions.BusinessError, errors.business_error_handler)
 app.add_exception_handler(RequestValidationError, errors.validation_error_handler)
-for module in (accesses, auth, diseases, follow_ups, invites, medications, patients, users):
+for module in (accesses, auth, diseases, doctor_invites, doctors, follow_ups, invites, medications, patients,
+               users):
     app.include_router(module.router)
