@@ -174,7 +174,7 @@ class User:
 
     async def list_accesses(self, session: AsyncSession) -> list[dict[str, Any]]:
         self._check_doctor()
-        return [access.to_dict() for access in await self.factories.access.create_all_latest(session)]
+        return [access.to_dict() for access in await self.factories.access.create_all_latest(session, self.id)]
 
     async def _record(self, session: AsyncSession, user_id: Any, action: str, patient_id: int | None = None) -> None:
         access = await self.factories.access.create(session, {'user_id': user_id, 'action': action,

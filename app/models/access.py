@@ -3,14 +3,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Self
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func, select
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship, selectinload
 
 from app.models import base
+from app.models.patient import Patient
 
 if TYPE_CHECKING:
-    from app.models.patient import Patient
     from app.models.user import User
 
 
@@ -32,7 +32,13 @@ class Access(base.Base):
     patient: Mapped['Patient | None'] = relationship(lazy='raise')
 
     @classmethod
-    async def find_latest(cls, session: AsyncSession, limit: int) -> Sequence[Self]:
-        stmt = (select(cls).order_by(cls.at.desc(), cls.id.desc()).limit(limit)
+    async def find_latest(cls, session: AsyncSession, limit: int, doctor_id: uuid.UUID) -> Sequence[Self]:
+        """What concerns the doctor: their own logins, their patients' logins, and the reads of their patients'
+        records."""
+        theirs = select(Patient.id).where(Patient.doctor_id == doctor_id)
+        their_users = select(Patient.user_id).where(Patient.doctor_id == doctor_id, Patient.user_id.is_not(None))
+        stmt = (select(cls)
+                .where(or_(cls.user_id == doctor_id, cls.user_id.in_(their_users), cls.patient_id.in_(theirs)))
+                .order_by(cls.at.desc(), cls.id.desc()).limit(limit)
                 .options(selectinload(cls.user), selectinload(cls.patient)))
         return (await session.scalars(stmt)).all()

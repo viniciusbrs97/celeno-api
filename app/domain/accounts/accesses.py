@@ -22,10 +22,10 @@ class AccessEntity(base.BaseEntity):
         self._patient_id = patient_id
 
     @classmethod
-    async def create_all_latest(cls, session: AsyncSession) -> list[Self]:
-        """Newest first, only the last ACCESSES_SHOWN."""
+    async def create_all_latest(cls, session: AsyncSession, doctor_id: uuid.UUID) -> list[Self]:
+        """What concerns the doctor (theirs and their patients'), newest first, only the last ACCESSES_SHOWN."""
         return [cls.create_with_instance(instance)
-                for instance in await models.Access.find_latest(session, config.ACCESSES_SHOWN)]
+                for instance in await models.Access.find_latest(session, config.ACCESSES_SHOWN, doctor_id)]
 
     def to_dict(self) -> dict[str, Any]:
         """Who by name, and whose record on a read."""

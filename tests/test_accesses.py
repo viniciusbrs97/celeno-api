@@ -1,5 +1,6 @@
 """The accesses: every login and every read of a patient's record, for the doctor to see."""
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
@@ -53,3 +54,19 @@ async def test_deleting_the_patient_deletes_their_accesses(log_in_as, session, d
     left = await session.scalar(text('select count(*) from accesses where patient_id = :patient or user_id = :user'),
                                 {'patient': patient, 'user': patient_user.id})
     assert left == 0
+
+
+async def test_a_doctor_sees_only_what_concerns_them(log_in_as, session, doctor, other_doctor, patient,
+                                                     patient_user):
+    session.add(models.Patient(doctor_id=other_doctor.id, name='João Lima', height_m=Decimal('1.80')))
+    await session.commit()
+    session.add_all([models.Access(user_id=other_doctor.id, action='login'),
+                     models.Access(user_id=doctor.id, action='login'),
+                     models.Access(user_id=patient_user.id, action='login'),
+                     models.Access(user_id=patient_user.id, action='patient-read', patient_id=patient)])
+    await session.commit()
+    mine = (await log_in_as(doctor).get('/accesses')).json()
+    assert sorted((found['userName'], found['action']) for found in mine) == \
+        [('Dra. Check', 'login'), ('Maria Souza', 'login'), ('Maria Souza', 'patient-read')]
+    theirs = (await log_in_as(other_doctor).get('/accesses')).json()
+    assert [(found['userName'], found['action']) for found in theirs] == [('Dra. Outra', 'login')]
