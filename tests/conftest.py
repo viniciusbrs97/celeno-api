@@ -79,6 +79,16 @@ async def doctor(session, kratos) -> models.User:
 
 
 @pytest.fixture
+async def admin(session, kratos) -> models.User:
+    """The admin, who registers the doctors, with an identity in the fake provider."""
+    auth_id = kratos.add('admin@example.com')
+    admin = models.User(auth_id=uuid.UUID(auth_id), name='Admin', email='admin@example.com', role='admin')
+    session.add(admin)
+    await session.commit()
+    return admin
+
+
+@pytest.fixture
 async def client(anonymous_client, doctor):
     """The API with the doctor logged in, without going through the identity provider."""
     profile = accounts.users.UserEntity.create_with_instance(doctor).to_dict()

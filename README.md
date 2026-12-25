@@ -35,12 +35,14 @@ uv run --env-file .env alembic upgrade head
 uv run --env-file .env uvicorn app.main:app --reload   # 127.0.0.1:8000, /docs
 ```
 
-Não há cadastro aberto. A conta da médica nasce por um comando, que pede a senha (8 caracteres ou mais) no
+Não há cadastro aberto. A conta do admin nasce por um comando, que pede a senha (8 caracteres ou mais) no
 terminal:
 
 ```bash
-uv run --env-file .env python -m app.cli create-doctor --name "Dra. Fulana" --email fulana@example.com
+uv run --env-file .env python -m app.cli create-admin --name "Fulano" --email fulano@example.com
 ```
+
+O admin cadastra os médicos pela tela, na aba Médicos: cada um recebe um link de convite e cria a própria senha.
 
 Com `ENVIRONMENT=local` e `LOCAL_USER_EMAIL`/`LOCAL_USER_PWD` no `.env`, o primeiro start já cria essa
 médica: dá para logar no front na hora.
@@ -96,9 +98,9 @@ Um erro de negócio pelo caminho (`PenDoseNotFound`, `FollowUpDateTaken`) vira
 ## O que foi deixado de fora de propósito
 
 - **Prontuário, CID e catálogo de medicamentos** além das canetas.
-- **Outros profissionais ou outras unidades:** a médica é uma só, e o paciente é de quem o cadastrou.
+- **Outros profissionais ou outras unidades:** só médicos, de uma unidade; o paciente é de quem o cadastrou.
 - **O paciente lançando dados**, metas de peso, notificações, app nativo.
 - **E-mail saindo do sistema:** o convite e a troca de senha vão por um link que a médica manda.
 - **Integração com o e-SUS e PDF gerado no servidor:** o relatório é impresso pelo navegador.
-- **Cadastro aberto:** a conta da médica nasce pelo `python -m app.cli create-doctor`.
+- **Cadastro aberto:** o admin nasce pelo `python -m app.cli create-admin`, e os médicos pelo convite dele.
 - **Paginação** nas listagens e na tela de acessos (os 200 últimos), marcada com `ponytail:`.

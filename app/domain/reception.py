@@ -69,14 +69,14 @@ class User:
 
     @property
     def role(self) -> str | None:
-        """'doctor' or 'patient'; None for a visitor or the system."""
+        """'admin', 'doctor' or 'patient'; None for a visitor or the system."""
         return (self.__user_dict or {}).get('role')
 
     # What a visitor (no session yet) can do.
 
-    async def create_doctor(self, session: AsyncSession, name: str, email: str, password: str) -> dict[str, Any]:
-        """The doctor's account, made by our command: there is no open sign-up."""
-        user = await self.factories.user.create(session, {'name': name, 'email': email, 'role': 'doctor'})
+    async def create_admin(self, session: AsyncSession, name: str, email: str, password: str) -> dict[str, Any]:
+        """The admin's account, made by our command: there is no open sign-up. The admin registers the doctors."""
+        user = await self.factories.user.create(session, {'name': name, 'email': email, 'role': 'admin'})
         await user.sign_up(session, password)
         return user.to_dict()
 

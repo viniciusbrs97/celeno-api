@@ -1,4 +1,4 @@
-"""The accounts: the doctor's, made by our command, and what the identity provider is asked on the way."""
+"""The accounts: the admin's, made by our command, and what the identity provider is asked on the way."""
 import pytest
 
 from app import exceptions, models
@@ -8,11 +8,11 @@ from app.infrastructure import auth
 pytestmark = pytest.mark.anyio
 
 
-async def test_create_doctor_makes_a_doctor_with_an_identity(session, kratos):
-    doctor = await reception.User.create().create_doctor(session, 'Dra. Ana', 'Ana@Example.com', 'segredo123')
-    assert doctor['role'] == 'doctor' and doctor['email'] == 'ana@example.com'
-    assert (await models.User.find_by_email(session, 'ana@example.com')).role == 'doctor'
-    assert 'ana@example.com' in kratos.identities
+async def test_create_admin_makes_an_admin_with_an_identity(session, kratos):
+    admin = await reception.User.create().create_admin(session, 'Vinicius', 'Vini@Example.com', 'segredo123')
+    assert admin['role'] == 'admin' and admin['email'] == 'vini@example.com'
+    assert (await models.User.find_by_email(session, 'vini@example.com')).role == 'admin'
+    assert 'vini@example.com' in kratos.identities
 
 
 async def test_the_local_user_is_a_doctor(session):
@@ -39,5 +39,5 @@ async def test_a_failed_save_deletes_the_identity_it_created(session, kratos, do
     # The new user's auth_id clashes with the doctor's: the insert breaks.
     kratos.next_id = auth_id = str(doctor.auth_id)
     with pytest.raises(exceptions.BusinessError):
-        await reception.User.create().create_doctor(session, 'Dra. Bia', 'bia@example.com', 'segredo123')
+        await reception.User.create().create_admin(session, 'Bia', 'bia@example.com', 'segredo123')
     assert ('DELETE', f'/admin/identities/{auth_id}') in kratos.calls

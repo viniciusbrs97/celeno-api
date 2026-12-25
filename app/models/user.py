@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import CheckConstraint, Index, String, func, select, text
+from sqlalchemy import CheckConstraint, DateTime, Index, String, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,14 +17,18 @@ class User(base.TimestampMixin, base.Base):
     # Email is unique ignoring case.
     __table_args__ = (
         Index('uq_users_email', text('lower(email)'), unique=True),
-        CheckConstraint("role IN ('doctor', 'patient')", name='ck_users_role'),
+        CheckConstraint("role IN ('admin', 'doctor', 'patient')", name='ck_users_role'),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    auth_id: Mapped[uuid.UUID] = mapped_column(unique=True)  # identity id in the identity provider
+    # The identity id in the identity provider; none for a doctor invited who has not accepted yet.
+    auth_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
     name: Mapped[str] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(10))  # 'doctor' or 'patient'
+    role: Mapped[str] = mapped_column(String(10))  # 'admin', 'doctor' or 'patient'
+    # A doctor's invite, one at a time: a new one replaces it. Only the hash of the token is kept.
+    invite_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @classmethod
     async def find_by_auth_id(cls, session: AsyncSession, auth_id: uuid.UUID) -> 'User | None':
