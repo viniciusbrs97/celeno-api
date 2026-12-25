@@ -1,0 +1,8 @@
+# ~/.cloudflared/celeno.yml, for the tunnel made by `cloudflared tunnel create celeno`: its id and credentials file.
+tunnel: <TUNNEL_ID>
+credentials-file: /home/<user>/.cloudflared/<TUNNEL_ID>.json
+ingress:
+  - hostname: celeno-api.<domain>
+    service: http://127.0.0.1:8000
+  # Anything else that reaches the tunnel: 404.
+  - service: http_status:404

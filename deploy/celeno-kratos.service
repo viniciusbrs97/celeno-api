@@ -1,0 +1,14 @@
+# Ory Kratos of celeno-api, a service of the server's user (systemctl --user; linger starts it at boot).
+# Listens on 127.0.0.1 only: public 4443, admin 4444. The secrets and the DSN come from kratos/.env.
+[Unit]
+Description=celeno: Ory Kratos
+
+[Service]
+WorkingDirectory=%h/projects/celeno-api
+EnvironmentFile=%h/projects/celeno-api/kratos/.env
+ExecStart=%h/projects/celeno-api/bin/kratos serve -c kratos/kratos.yml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

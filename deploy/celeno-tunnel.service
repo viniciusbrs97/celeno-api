@@ -1,0 +1,14 @@
+# The Cloudflare Tunnel that takes celeno-api.<domain> to 127.0.0.1:8000: no port open on the router.
+# Its config is ~/.cloudflared/celeno.yml (see cloudflared.yml.example).
+[Unit]
+Description=celeno: Cloudflare Tunnel
+Wants=celeno-api.service
+After=celeno-api.service
+
+[Service]
+ExecStart=%h/bin/cloudflared --no-autoupdate tunnel --config %h/.cloudflared/celeno.yml run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

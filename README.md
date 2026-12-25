@@ -47,6 +47,37 @@ O admin cadastra os médicos pela tela, na aba Médicos: cada um recebe um link 
 Com `ENVIRONMENT=local` e `LOCAL_USER_EMAIL`/`LOCAL_USER_PWD` no `.env`, o primeiro start já cria uma
 médica com esse e-mail: dá para logar no front na hora.
 
+## Pôr no ar
+
+O front vai para a Cloudflare (`npm run deploy` no celeno-app). A API, o Kratos e o túnel rodam num servidor
+de casa como serviços do usuário, sem root: um Cloudflare Tunnel leva `celeno-api.<domínio>` até a
+`127.0.0.1:8000`, sem porta aberta no roteador. O `linger` sobe os serviços no boot, sem ninguém logado.
+
+Uma vez só, no servidor, com o checkout em `~/projects/celeno-api`, o `uv`, o Kratos em `bin/` e o
+`cloudflared` em `~/bin`. O primeiro script pede o `sudo` uma vez: cria os usuários e os bancos com senhas
+sorteadas e escreve os `.env` de produção (600), sem mostrar nenhum segredo.
+
+```bash
+bash deploy/first-install.sh https://celeno.<domínio>
+uv sync --frozen --no-dev
+uv run --env-file .env alembic upgrade head
+(set -a; . kratos/.env; set +a; ./bin/kratos migrate sql -e --yes -c kratos/kratos.yml)
+mkdir -p ~/.config/systemd/user && cp deploy/celeno-*.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now celeno-kratos celeno-api
+~/bin/cloudflared tunnel login          # autorize o domínio no navegador
+~/bin/cloudflared tunnel create celeno
+~/bin/cloudflared tunnel route dns celeno celeno-api.<domínio>
+# escreva ~/.cloudflared/celeno.yml a partir de deploy/cloudflared.yml.example
+systemctl --user enable --now celeno-tunnel
+uv run --env-file .env python -m app.cli create-admin --name "Fulano" --email fulano@example.com
+```
+
+Uma versão nova:
+
+```bash
+git pull && uv sync --frozen --no-dev && uv run --env-file .env alembic upgrade head && systemctl --user restart celeno-api
+```
+
 ## Testar
 
 ```bash

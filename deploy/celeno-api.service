@@ -1,0 +1,16 @@
+# celeno-api on 127.0.0.1:8000, a service of the server's user (systemctl --user; linger starts it at boot).
+# Only the tunnel reaches it. Postgres is the system's: Restart covers a boot where it comes up later.
+[Unit]
+Description=celeno: API
+Wants=celeno-kratos.service
+After=celeno-kratos.service
+
+[Service]
+WorkingDirectory=%h/projects/celeno-api
+EnvironmentFile=%h/projects/celeno-api/.env
+ExecStart=%h/projects/celeno-api/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
