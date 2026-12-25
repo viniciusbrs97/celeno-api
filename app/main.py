@@ -6,8 +6,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import exceptions
-from app.api import (accesses, auth, diseases, doctor_invites, doctors, errors, follow_ups, invites, medications,
-                     patients, users)
+from app.api import (
+    accesses,
+    auth,
+    diseases,
+    doctor_invites,
+    doctors,
+    errors,
+    follow_ups,
+    invites,
+    medications,
+    patients,
+    users,
+)
 from app.core import config, database
 from app.domain import reception
 
