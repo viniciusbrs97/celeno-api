@@ -3,7 +3,8 @@
 O acompanhamento dos pacientes em tratamento de perda de peso da Unidade de Saúde e Atenção de Saltinho.
 A médica cadastra o paciente, lança o peso e a caneta com a dose a cada consulta, e o sistema calcula o
 IMC. Ela convida o paciente por um link no WhatsApp, e ele passa a ver a própria evolução. Cada login e cada
-leitura de ficha ficam registrados (LGPD). O nome homenageia Celso Celeno Porto.
+leitura de ficha ficam registrados (LGPD). Médicos e pacientes deixam um feedback do sistema, que o admin
+lê na aba Feedbacks. O nome homenageia Celso Celeno Porto.
 
 O esqueleto veio do `no-prumo-api`: mesmas camadas, mesmas convenções. O design está em
 [`docs/superpowers/specs/2026-12-23-celeno-acompanhamento-design.md`](docs/superpowers/specs/2026-12-23-celeno-acompanhamento-design.md).

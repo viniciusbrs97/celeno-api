@@ -26,6 +26,10 @@ class Factories:
         return services.AccountsService.get_an_access_factory()
 
     @property
+    def feedback(self):
+        return services.AccountsService.get_a_feedback_factory()
+
+    @property
     def patient(self):
         return services.ClinicService.get_a_patient_factory()
 
@@ -181,6 +185,20 @@ class User:
                                                               'patient_id': patient_id})
         await access.save(session)
         await session.commit()
+
+    # The feedback: doctors and patients say what they thought of the system, and the admin reads it.
+
+    async def send_feedback(self, session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+        if self.role not in ('doctor', 'patient'):
+            raise exceptions.NotAllowed('only a doctor or a patient sends feedback')
+        feedback = await self.factories.feedback.create(session, data | {'user_id': self.id})
+        await feedback.save(session)
+        await session.commit()
+        return feedback.to_dict()
+
+    async def list_feedbacks(self, session: AsyncSession) -> list[dict[str, Any]]:
+        self._check_admin()
+        return [feedback.to_admin_dict() for feedback in await self.factories.feedback.create_all_latest(session)]
 
     def _check_admin(self) -> None:
         if self.role != 'admin':

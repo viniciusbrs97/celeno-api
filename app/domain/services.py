@@ -31,6 +31,10 @@ class AccountsService(Service):
     def get_an_access_factory(cls):
         return cls.domain.accesses.AccessEntity
 
+    @classmethod
+    def get_a_feedback_factory(cls):
+        return cls.domain.feedbacks.FeedbackEntity
+
 
 class ClinicService(Service):
     _domain = 'app.domain.clinic'
