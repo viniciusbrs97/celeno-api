@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app import models
+from app.core import database
 
 pytestmark = pytest.mark.anyio
 
@@ -73,3 +74,13 @@ async def test_deleting_the_patient_deletes_their_feedback(log_in_as, doctor, pa
     assert (await log_in_as(patient_user).post('/feedbacks', json={'rating': 2})).status_code == 201
     assert (await log_in_as(doctor).delete(f'/patients/{patient}', params={'confirmed': 'true'})).status_code == 204
     assert (await log_in_as(admin).get('/feedbacks')).json() == []
+
+
+async def test_a_comment_with_a_nul_character_is_refused(client, log_in_as, admin):
+    assert (await client.post('/feedbacks', json={'rating': 5, 'comment': 'x\u0000'})).status_code == 422
+    assert (await log_in_as(admin).get('/feedbacks')).json() == []
+
+
+def test_a_failed_save_does_not_log_what_was_sent():
+    """A database error prints its statement, never the values: a comment or a weight would reach the log."""
+    assert database.engine.sync_engine.hide_parameters is True

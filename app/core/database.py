@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core import config
 
-engine = create_async_engine(config.DATABASE_URL)
+# hide_parameters: a failed statement goes to the log without its values (a comment, a weight, a name).
+engine = create_async_engine(config.DATABASE_URL, hide_parameters=True)
 # expire_on_commit=False: reading attributes after commit would trigger a lazy refresh (MissingGreenlet in async).
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 

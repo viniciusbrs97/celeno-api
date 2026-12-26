@@ -17,7 +17,9 @@ FRONT_URL = os.environ['FRONT_URL']  # the invite links point here
 INVITE_DAYS = 7
 # The accesses screen shows the last ones. ponytail: no pagination, add it when the doctor needs older ones.
 ACCESSES_SHOWN = 200
-FEEDBACKS_SHOWN = 200  # the admin's list of feedbacks
+# The admin's list of feedbacks. ponytail: no pagination, and the front's average covers only these; add a count and
+# average query when there are more.
+FEEDBACKS_SHOWN = 200
 # /docs and /openapi.json tell how everything works inside: for development only.
 SHOW_DOCS = os.environ.get('SHOW_DOCS', 'false') == 'true'
 # Front origins allowed to call the API with the session cookie, comma separated.
